@@ -98,8 +98,18 @@ namespace RevUpIQ.Admin.Models.Comments
         public int HiddenCount { get; set; }
         public int AllCount { get; set; }
         public string BlockedWords { get; set; } = "";       // one per line
-        public string? SponsorLogoUrl { get; set; }
-        public string? SponsorLinkUrl { get; set; }
+        // "All divisions" first, then one per division
+        public List<StoriesSponsorSlot> Sponsors { get; set; } = new();
         public string? Error { get; set; }
+    }
+
+    // The section's "Presented by" sponsor for one division, or for every division
+    // that has none of its own (DivisionId null)
+    public class StoriesSponsorSlot
+    {
+        public long? DivisionId { get; set; }
+        public string Name { get; set; } = "";
+        public string? LogoUrl { get; set; }
+        public string? LinkUrl { get; set; }
     }
 }

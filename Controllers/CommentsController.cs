@@ -43,7 +43,7 @@ namespace RevUpIQ.Admin.Controllers
                 vm.ReportedCount = await _supabase.From<GameComment>()
                     .Filter("report_count", Operator.GreaterThan, 0).Count(CountType.Exact);
                 vm.HiddenCount = await _supabase.From<GameComment>()
-                    .Where(c => c.IsHidden).Count(CountType.Exact);
+                    .Filter("is_hidden", Operator.Equals, "true").Count(CountType.Exact);
                 vm.AllCount = await _supabase.From<GameComment>().Count(CountType.Exact);
                 // With nothing to review, open on every comment instead of an empty list
                 vm.Filter = chosen ?? (vm.ReportedCount > 0 ? "reported" : "all");
@@ -55,7 +55,8 @@ namespace RevUpIQ.Admin.Controllers
                         .Order("report_count", Ordering.Descending)
                         .Order("created_at", Ordering.Descending)
                         .Limit(100).Get()).Models,
-                    "hidden" => (await query.Where(c => c.IsHidden)
+                    // (a bare `Where(c => c.IsHidden)` is a predicate the client can't parse)
+                    "hidden" => (await query.Filter("is_hidden", Operator.Equals, "true")
                         .Order("created_at", Ordering.Descending)
                         .Limit(100).Get()).Models,
                     _ => (await query.Order("created_at", Ordering.Descending).Limit(100).Get()).Models,
@@ -72,9 +73,39 @@ namespace RevUpIQ.Admin.Controllers
                 vm.Error = ex.Message.Contains("PGRST205") ? MissingTable : "Could not load the comments.";
             }
 
-            vm.SponsorLogoUrl = await AppSettingsClient.GetAsync(SponsorLogoKey);
-            vm.SponsorLinkUrl = await AppSettingsClient.GetAsync(SponsorLinkKey);
+            vm.Sponsors = await LoadSponsorsAsync();
             return View(vm);
+        }
+
+        // A division's sponsor is saved under the same keys with "_<division id>" added;
+        // the app shows it for that division's questions, and the plain keys' sponsor
+        // for a division that has none.
+        private static string LogoKey(long? divisionId) => divisionId == null ? SponsorLogoKey : $"{SponsorLogoKey}_{divisionId}";
+        private static string LinkKey(long? divisionId) => divisionId == null ? SponsorLinkKey : $"{SponsorLinkKey}_{divisionId}";
+
+        private async Task<List<StoriesSponsorSlot>> LoadSponsorsAsync()
+        {
+            var settings = await AppSettingsClient.GetByPrefixAsync("stories_sponsor_");
+            StoriesSponsorSlot Slot(long? id, string name) => new()
+            {
+                DivisionId = id,
+                Name = name,
+                LogoUrl = settings.GetValueOrDefault(LogoKey(id)),
+                LinkUrl = settings.GetValueOrDefault(LinkKey(id)),
+            };
+
+            var slots = new List<StoriesSponsorSlot> { Slot(null, "All divisions") };
+            try
+            {
+                var divisions = (await _supabase.From<DivisionDto>().Get()).Models
+                    .Where(d => !d.IsPass).OrderBy(d => d.SortIndex).ThenBy(d => d.Id);
+                slots.AddRange(divisions.Select(d => Slot(d.Id, d.Name)));
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Stories sponsor divisions load failed: {ex.Message}");
+            }
+            return slots;
         }
 
         // Hide, or restore (which also clears its reports as reviewed)
@@ -168,18 +199,36 @@ namespace RevUpIQ.Admin.Controllers
             return RedirectToAction(nameof(Index), new { filter });
         }
 
-        // "Presented by" logo and link on the app's section; remove clears both
+        // "Presented by" logo and link on the app's section, for one division or (no
+        // division) for every division without its own; remove clears both
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> SaveSponsor(IFormFile? logo, string? linkUrl, bool remove, string? filter)
+        public async Task<IActionResult> SaveSponsor(IFormFile? logo, string? linkUrl, bool remove, string? filter, long? divisionId)
         {
+            var logoKey = LogoKey(divisionId);
+            var linkKey = LinkKey(divisionId);
             try
             {
+                var where = "all divisions";
+                if (divisionId != null)
+                {
+                    var division = (await _supabase.From<DivisionDto>().Get()).Models
+                        .FirstOrDefault(d => d.Id == divisionId && !d.IsPass);
+                    if (division == null)
+                    {
+                        TempData["Error"] = "That division no longer exists.";
+                        return RedirectToAction(nameof(Index), new { filter });
+                    }
+                    where = division.Name;
+                }
+
                 if (remove)
                 {
-                    await AppSettingsClient.SetAsync(SponsorLogoKey, null);
-                    await AppSettingsClient.SetAsync(SponsorLinkKey, null);
-                    TempData["Message"] = "Sponsor removed from Racing Memories & Stories.";
+                    await AppSettingsClient.SetAsync(logoKey, null);
+                    await AppSettingsClient.SetAsync(linkKey, null);
+                    TempData["Message"] = divisionId == null
+                        ? "Sponsor for all divisions removed. Divisions with their own sponsor keep it."
+                        : $"Sponsor removed from {where}. It now shows the sponsor for all divisions, if there is one.";
                     return RedirectToAction(nameof(Index), new { filter });
                 }
 
@@ -201,16 +250,16 @@ namespace RevUpIQ.Admin.Controllers
                     using var ms = new MemoryStream();
                     await logo.CopyToAsync(ms);
                     await _supabase.Storage.From("sponsor-bar").Upload(ms.ToArray(), fileName);
-                    await AppSettingsClient.SetAsync(SponsorLogoKey, _supabase.Storage.From("sponsor-bar").GetPublicUrl(fileName));
+                    await AppSettingsClient.SetAsync(logoKey, _supabase.Storage.From("sponsor-bar").GetPublicUrl(fileName));
                 }
-                else if (await AppSettingsClient.GetAsync(SponsorLogoKey) == null)
+                else if (await AppSettingsClient.GetAsync(logoKey) == null)
                 {
                     TempData["Error"] = "Choose the sponsor's logo.";
                     return RedirectToAction(nameof(Index), new { filter });
                 }
 
-                await AppSettingsClient.SetAsync(SponsorLinkKey, link.Length > 0 ? link : null);
-                TempData["Message"] = "Sponsor saved. The app shows it from its next start.";
+                await AppSettingsClient.SetAsync(linkKey, link.Length > 0 ? link : null);
+                TempData["Message"] = $"Sponsor saved for {where}. The app shows it from its next start.";
             }
             catch (Exception ex)
             {

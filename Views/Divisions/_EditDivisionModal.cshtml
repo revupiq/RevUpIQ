@@ -18,6 +18,20 @@
                 division. Its store IDs below must match the App Store and Google Play products; its Purchase
                 Page Icon is the picture on its card.
             </p>
+            <p class="division-section-hint">
+                Status: <strong>@(Model.PassOnSale ? "Shown in the app (on sale)" : "Hidden from the app")</strong>.
+                @(Model.PassOnSale
+                    ? "Hiding takes it off the app's subscription page. Players who already have it keep every division until their pass ends, and the stores keep renewing it until they cancel."
+                    : "The app's subscription page doesn't offer it. Players who already have it keep it. Use Show Pass in App at the top of this page to sell it.")
+            </p>
+            @if (TempData["PassMessage"] is string passMessage)
+            {
+                <div class="division-store-message ok" role="status">@passMessage</div>
+            }
+            @if (TempData["PassError"] is string passError)
+            {
+                <div class="division-store-message error" role="alert">@passError</div>
+            }
         }
         else
         {

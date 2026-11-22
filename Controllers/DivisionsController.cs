@@ -132,6 +132,40 @@ namespace RevUpIQ.Admin.Controllers
             return RedirectToAction("Details", new { id });
         }
 
+        // Takes the All Divisions Pass off sale (or sells it again): the pass's own
+        // "deactivate". Players who already have it keep it until it ends.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SetPassOnSale(int id, bool onSale)
+        {
+            if (id <= 0)
+                return BadRequest("Invalid division id.");
+
+            var pass = (await _supabase.From<DivisionDto>().Where(d => d.Id == id).Get()).Models.FirstOrDefault();
+            if (pass == null)
+                return NotFound();
+            if (!pass.IsPass)
+                return BadRequest("Only the All Divisions Pass is put on or taken off sale.");
+
+            try
+            {
+                await _supabase.From<DivisionDto>()
+                    .Where(d => d.Id == id)
+                    .Set(d => d.PassOnSale, onSale)
+                    .Update();
+                TempData["PassMessage"] = onSale
+                    ? "The All Divisions Pass is shown in the app and can be bought."
+                    : "The All Divisions Pass is hidden from the app. Players who have it keep it until it ends.";
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Pass on-sale update failed: {ex.Message}");
+                TempData["PassError"] = "Could not change the pass. If the database is missing the pass_on_sale column, apply the app repo's 202611220001_pass_on_sale.sql migration.";
+            }
+
+            return RedirectToAction("Details", new { id });
+        }
+
         // An inactive division shows on the app's subscription page as "Coming Soon"
         // (true) or not at all (false). An active division shows normally either way.
         [HttpPost]

@@ -146,32 +146,63 @@
     <div class="faq-header" style="margin-top:36px;">
         <h3 class="faq-title" style="font-size:20px;">"Presented by" sponsor</h3>
     </div>
-    <form asp-action="SaveSponsor" method="post" enctype="multipart/form-data" class="faq-form">
-        <input type="hidden" name="filter" value="@Model.Filter" />
-        @if (Model.SponsorLogoUrl != null)
-        {
-            <div class="faq-field">
-                <span class="faq-label">Current logo</span>
-                <img src="@Model.SponsorLogoUrl" alt="Sponsor logo" style="max-height:60px; max-width:220px; background:#000b19; padding:6px; border-radius:8px;" />
-            </div>
-        }
-        <div class="faq-field">
-            <label class="faq-label" for="sponsorLogo">@(Model.SponsorLogoUrl == null ? "Logo" : "New logo (optional)")</label>
-            <input id="sponsorLogo" type="file" name="logo" accept="image/png,image/jpeg,image/webp" class="faq-input" />
-            <span class="faq-hint">Shown small at the top right of the section, under "PRESENTED BY". A wide logo on a transparent background works best.</span>
-        </div>
-        <div class="faq-field">
-            <label class="faq-label" for="sponsorLink">Link (optional)</label>
-            <input id="sponsorLink" type="url" name="linkUrl" value="@Model.SponsorLinkUrl" class="faq-input" placeholder="https://www.example.com" />
-            <span class="faq-hint">Opens when a player taps the logo.</span>
-        </div>
-        <div class="faq-footer">
-            @if (Model.SponsorLogoUrl != null)
-            {
-                <button type="submit" name="remove" value="true" class="faq-btn faq-btn-danger"
-                        onclick="return confirm('Remove the sponsor from the section?');">Remove sponsor</button>
-            }
-            <button type="submit" class="faq-btn faq-btn-primary">Save sponsor</button>
-        </div>
-    </form>
+    <p class="faq-intro">
+        The logo shown under "PRESENTED BY" at the top right of the section. Give a division its own
+        sponsor and players see it on that division's questions; a division without one shows the
+        <b>All divisions</b> sponsor.
+    </p>
+    @foreach (var slot in Model.Sponsors)
+    {
+        var slotId = slot.DivisionId?.ToString() ?? "all";
+        var fallback = Model.Sponsors[0];
+        <details class="faq-form" style="margin-bottom:12px;" @(slot.DivisionId == null ? "open" : "")>
+            <summary style="cursor:pointer; font-weight:700;">
+                @slot.Name
+                @if (slot.LogoUrl != null)
+                {
+                    <span class="faq-chip active">Has a sponsor</span>
+                }
+                else if (slot.DivisionId != null && fallback.LogoUrl != null)
+                {
+                    <span class="faq-chip faq-chip-category">Shows the All divisions sponsor</span>
+                }
+                else
+                {
+                    <span class="faq-chip inactive">No sponsor</span>
+                }
+            </summary>
+            <form asp-action="SaveSponsor" method="post" enctype="multipart/form-data" style="margin-top:14px;">
+                <input type="hidden" name="filter" value="@Model.Filter" />
+                @if (slot.DivisionId != null)
+                {
+                    <input type="hidden" name="divisionId" value="@slot.DivisionId" />
+                }
+                @if (slot.LogoUrl != null)
+                {
+                    <div class="faq-field">
+                        <span class="faq-label">Current logo</span>
+                        <img src="@slot.LogoUrl" alt="Sponsor logo for @slot.Name" style="max-height:60px; max-width:220px; background:#000b19; padding:6px; border-radius:8px;" />
+                    </div>
+                }
+                <div class="faq-field">
+                    <label class="faq-label" for="sponsorLogo-@slotId">@(slot.LogoUrl == null ? "Logo" : "New logo (optional)")</label>
+                    <input id="sponsorLogo-@slotId" type="file" name="logo" accept="image/png,image/jpeg,image/webp" class="faq-input" />
+                    <span class="faq-hint">A wide logo on a transparent background works best.</span>
+                </div>
+                <div class="faq-field">
+                    <label class="faq-label" for="sponsorLink-@slotId">Link (optional)</label>
+                    <input id="sponsorLink-@slotId" type="url" name="linkUrl" value="@slot.LinkUrl" class="faq-input" placeholder="https://www.example.com" />
+                    <span class="faq-hint">Opens when a player taps the logo.</span>
+                </div>
+                <div class="faq-footer">
+                    @if (slot.LogoUrl != null)
+                    {
+                        <button type="submit" name="remove" value="true" class="faq-btn faq-btn-danger"
+                                onclick="return confirm('Remove the sponsor for @slot.Name.Replace("'", "\\'")?');">Remove sponsor</button>
+                    }
+                    <button type="submit" class="faq-btn faq-btn-primary">Save sponsor</button>
+                </div>
+            </form>
+        </details>
+    }
 </div>

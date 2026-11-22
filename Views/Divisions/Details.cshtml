@@ -1,4 +1,4 @@
-﻿@model RevUpIQ.Admin.Models.Division.DivisionDto
+@model RevUpIQ.Admin.Models.Division.DivisionDto
 
 
 @{
@@ -36,6 +36,17 @@
             }
             else
             {
+            <form asp-controller="Divisions" asp-action="SetPassOnSale" method="post"
+                  onsubmit="return confirm('@(Model.PassOnSale
+                      ? "Hide the All Divisions Pass from the app? The subscription page stops offering it. Players who already have it keep it."
+                      : "Show the All Divisions Pass in the app? Players will be able to buy it.")');">
+                <input type="hidden" name="id" value="@Model.Id" />
+                <input type="hidden" name="onSale" value="@(Model.PassOnSale ? "false" : "true")" />
+                <button type="submit" class="admin-button">
+                    @(Model.PassOnSale ? "Hide Pass from App" : "Show Pass in App")
+                </button>
+            </form>
+
             <button id="openEdit" type="button" class="admin-button">
                 Rename
             </button>

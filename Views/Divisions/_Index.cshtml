@@ -1,4 +1,4 @@
-﻿@model List<RevUpIQ.Admin.Models.Division.DivisionDto>
+@model List<RevUpIQ.Admin.Models.Division.DivisionDto>
 
 <h1 class="division-title">Divisions</h1>
 
@@ -101,7 +101,7 @@
             {
                 <img src="@pass.PurchaseIconUrl" class="division-logo" />
             }
-            <span class="division-name">@pass.Name</span>
+            <span class="division-name">@pass.Name@(pass.PassOnSale ? "" : " (hidden)")</span>
         </a>
     </div>
 }

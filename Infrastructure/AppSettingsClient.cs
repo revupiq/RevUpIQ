@@ -39,6 +39,34 @@ namespace RevUpIQ.Admin.Infrastructure
             }
         }
 
+        // Every non-empty setting whose key starts with the prefix
+        public static async Task<Dictionary<string, string>> GetByPrefixAsync(string prefix)
+        {
+            var found = new Dictionary<string, string>();
+            try
+            {
+                using var http = Create();
+                var res = await http.GetAsync($"rest/v1/app_settings?select=key,value&key=like.{Uri.EscapeDataString(prefix + "*")}");
+                if (!res.IsSuccessStatusCode) return found;
+
+                using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+                foreach (var row in doc.RootElement.EnumerateArray())
+                {
+                    var value = row.GetProperty("value");
+                    var key = row.GetProperty("key").GetString()!;
+                    // LIKE reads "_" as "any one character", so check the prefix itself
+                    if (key.StartsWith(prefix, StringComparison.Ordinal)
+                        && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString()))
+                        found[key] = value.GetString()!;
+                }
+            }
+            catch
+            {
+                // an empty result reads as "nothing set"
+            }
+            return found;
+        }
+
         // Pass null to clear the setting
         public static async Task<bool> SetAsync(string key, string? value)
         {

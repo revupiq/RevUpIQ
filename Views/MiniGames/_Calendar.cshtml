@@ -14,7 +14,12 @@
 
     var flags = ViewData["DayFlags"] as Dictionary<int, bool> ?? new();
     var noImageDays = ViewData["NoImageDays"] as HashSet<int> ?? new();
+    var previews = ViewData["DayPreviews"] as Dictionary<int, string> ?? new();
+    var today = DisplayTime.Today;
 }
+
+@* For MoveDailyGame (dailyGameFilter.js sends it with the drop) *@
+<form id="calendar-move-form" style="display:none">@Html.AntiForgeryToken()</form>
 
 
 <div class="calendar-header" style="display:flex; align-items:center; gap:12px; margin-bottom:12px;">
@@ -26,6 +31,12 @@
     <button id="next-month" class="admin-button" style="padding:4px 10px; font-size:14px;">▶</button>
 </div>
 
+<p class="calendar-move-hint">
+    Hover a day to see its question. Drag an upcoming day onto another upcoming day to move its question there;
+    the days in between shift one day to make room.
+</p>
+<div id="calendar-move-status" class="calendar-move-status" role="status" hidden></div>
+
 <div class="calendar-scroll-container">
     <div class="calendar-items-row" id="calendar-days">
         @for (var day = 1; day <= daysInMonth; day++)
@@ -34,10 +45,16 @@
             var isSelected = selected.HasValue && date.Date == selected.Value;
             var isToday = date.Date == DisplayTime.Today;
             var isActive = flags.ContainsKey(day) && flags[day];
+            // Only upcoming days move: today's question is live, earlier ones are history
+            var isUpcoming = date.Date > today;
+            var preview = previews.GetValueOrDefault(day);
 
             <div class="calendar-day filter-date
                             @(isSelected ? "selected" : "")
-                            @(isActive ? "" : "calendar-disabled")" data-date="@date.ToString("yyyy-MM-dd")">
+                            @(isActive ? "" : "calendar-disabled")
+                            @(isUpcoming ? "calendar-drop-target" : "")" data-date="@date.ToString("yyyy-MM-dd")"
+                 data-preview="@preview"
+                 draggable="@((isActive && isUpcoming) ? "true" : "false")">
 
                 <div class="calendar-week">@date.ToString("ddd")</div>
                 <div class="calendar-number">@day</div>

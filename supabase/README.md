@@ -60,3 +60,11 @@ version with the "Player account" picker on the Admin Users form. It adds an
 optional `admin_users.user_id` (one admin account per player; deleting the player
 only removes the link). Until it's applied, saving an account fails with a note
 to apply it.
+
+# Drag questions to another date
+
+Apply `migrations/202612020001_move_daily_game.sql` before deploying the admin
+version whose daily-game calendar has drag and drop. It adds
+`admin_move_daily_game(game, division, from, to)` (service role only): the
+question on `from` runs on `to` and the questions in between shift one day, in
+one transaction. Only upcoming days (after today's UTC-7 game day) move.

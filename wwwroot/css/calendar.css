@@ -80,3 +80,54 @@
     background-color: #7e7e7e !important;
     opacity: 0.6;
 }
+
+/* Daily games: hover a day to see its question, drag an upcoming day onto another */
+.calendar-move-hint {
+    font-size: 12px;
+    color: var(--white);
+    opacity: 0.75;
+    margin: 0 0 8px;
+}
+
+.calendar-move-status {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--white);
+    background: rgba(0, 155, 64, 0.35);
+    border-radius: 6px;
+    padding: 6px 10px;
+    margin: 0 0 10px;
+}
+
+.calendar-move-status.error {
+    background: rgba(229, 57, 53, 0.4);
+}
+
+.calendar-day[draggable="true"] {
+    cursor: grab;
+}
+
+.calendar-day.dragging {
+    opacity: 0.4;
+}
+
+.calendar-day.drop-hover {
+    outline: 3px dashed var(--yellow);
+    outline-offset: 2px;
+}
+
+#calendar-tooltip {
+    position: fixed;
+    z-index: 1000;
+    max-width: 340px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--dark-blue);
+    border: 1px solid var(--mid-dark-blue);
+    color: var(--white);
+    font-size: 13px;
+    line-height: 1.35;
+    white-space: pre-line;
+    pointer-events: none;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}

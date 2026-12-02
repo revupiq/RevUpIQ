@@ -72,13 +72,14 @@ namespace RevUpIQ.Admin.Controllers
             var monthBase = new DateTime(year, month, 1);
             var daysInMonth = DateTime.DaysInMonth(year, month);
 
-            var daysWithGames = await GetDaysWithGames(divisionId, mode, monthBase);
+            var previews = await GetDayPreviews(divisionId, mode, monthBase);
 
             var dayFlags = new Dictionary<int, bool>(daysInMonth);
             for (int d = 1; d <= daysInMonth; d++)
-                dayFlags[d] = daysWithGames.Contains(d);
+                dayFlags[d] = previews.ContainsKey(d);
 
             ViewData["DayFlags"] = dayFlags;
+            ViewData["DayPreviews"] = previews;
             ViewData["CalendarMonthBase"] = monthBase;
 
             // Photo Guess days whose question has no image yet: the app skips them until one is added
@@ -98,14 +99,15 @@ namespace RevUpIQ.Admin.Controllers
             return PartialView("_Calendar", model);
         }
 
-        private async Task<HashSet<int>> GetDaysWithGames(int divisionId, GameModeType mode, DateTime monthBase)
+        // What each day of the month holds, for the calendar's hover text: the
+        // question and its correct answer (RaceWord: the word). A day with no
+        // question is missing from the map.
+        private async Task<Dictionary<int, string>> GetDayPreviews(int divisionId, GameModeType mode, DateTime monthBase)
         {
-            var end = monthBase.AddMonths(1);
-
             string startDate = monthBase.ToString("yyyy-MM-dd");
-            string endDate = end.ToString("yyyy-MM-dd");
+            string endDate = monthBase.AddMonths(1).ToString("yyyy-MM-dd");
 
-            return mode switch
+            IEnumerable<(DateTime Date, string Text)> days = mode switch
             {
                 GameModeType.Trivia => (await _supabase
                         .From<TriviaDailyDto>()
@@ -113,7 +115,7 @@ namespace RevUpIQ.Admin.Controllers
                         .Filter("game_date", Operator.GreaterThanOrEqual, startDate)
                         .Filter("game_date", Operator.LessThan, endDate)
                         .Get())
-                    .Models.Select(x => x.GameDate.Day).ToHashSet(),
+                    .Models.Select(x => (x.GameDate, $"{x.Question}\nAnswer: {x.RealAnswer}")),
 
                 GameModeType.PhotoGuess => (await _supabase
                         .From<PhotoGuessDailyDto>()
@@ -121,7 +123,7 @@ namespace RevUpIQ.Admin.Controllers
                         .Filter("game_date", Operator.GreaterThanOrEqual, startDate)
                         .Filter("game_date", Operator.LessThan, endDate)
                         .Get())
-                    .Models.Select(x => x.GameDate.Day).ToHashSet(),
+                    .Models.Select(x => (x.GameDate, $"{x.Question}\nAnswer: {x.RealAnswer}")),
 
                 GameModeType.RaceWord => (await _supabase
                         .From<RaceWordDailyDto>()
@@ -129,14 +131,65 @@ namespace RevUpIQ.Admin.Controllers
                         .Filter("game_date", Operator.GreaterThanOrEqual, startDate)
                         .Filter("game_date", Operator.LessThan, endDate)
                         .Get())
-                    .Models.Select(x => x.GameDate.Day).ToHashSet(),
+                    .Models.Select(x => (x.GameDate, $"Word: {x.TargetWord}")),
 
-                _ => new HashSet<int>()
+                _ => Enumerable.Empty<(DateTime, string)>()
             };
+
+            // A day with two questions lists both
+            return days
+                .GroupBy(x => x.Date.Day)
+                .ToDictionary(g => g.Key, g => string.Join("\n\n", g.Select(x => x.Text)));
         }
 
+        private static string? MoveGameName(GameModeType mode) => mode switch
+        {
+            GameModeType.Trivia => "trivia",
+            GameModeType.PhotoGuess => "photoGuess",
+            GameModeType.RaceWord => "raceWord",
+            _ => null
+        };
 
+        // Drag and drop on the calendar: the question on `from` runs on `to`, and
+        // the questions in between shift one day to make room (see
+        // supabase/migrations/202612020001_move_daily_game.sql). Only upcoming
+        // days move.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> MoveDailyGame(int divisionId, GameModeType mode, string from, string to)
+        {
+            var game = MoveGameName(mode);
+            if (divisionId <= 0 || game == null
+                || !DateTime.TryParse(from, out var fromDate) || !DateTime.TryParse(to, out var toDate))
+                return BadRequest(new { error = "Choose a question and a date." });
 
+            try
+            {
+                var response = await _supabase.Rpc("admin_move_daily_game", new
+                {
+                    p_game = game,
+                    p_division_id = divisionId,
+                    p_from = fromDate.ToString("yyyy-MM-dd"),
+                    p_to = toDate.ToString("yyyy-MM-dd")
+                });
+                var moved = int.TryParse(response.Content, out var n) ? n : 0;
+                return Json(new { moved });
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Move daily game failed: {ex.Message}");
+                // PostgREST's "function not found": the migration isn't applied yet
+                if (ex.Message.Contains("PGRST202"))
+                    return StatusCode(500, new { error = "Moving questions needs supabase/migrations/202612020001_move_daily_game.sql applied first." });
+                var reason = System.Text.RegularExpressions.Regex.Match(ex.Message, "\"message\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+                return BadRequest(new
+                {
+                    error = reason.Success
+                        ? System.Text.RegularExpressions.Regex.Unescape(reason.Groups[1].Value)
+                        : "Could not move the question. Please try again."
+                });
+            }
+        }
 
         [HttpPost]
         public async Task<IActionResult> SetGameMode(int DivisionId, string Mode, string Date)

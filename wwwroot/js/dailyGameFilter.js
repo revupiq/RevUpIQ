@@ -47,6 +47,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         if (loading) loading.style.display = "block";
         if (host) host.style.display = "none";
+        hideTooltip();
 
         const baseUrl =
             `/MiniGames/Calendar?divisionId=${encodeURIComponent(divisionId)}&mode=${encodeURIComponent(selectedMode)}&year=${cursor.y}&month=${cursor.m}`;
@@ -55,7 +56,7 @@ document.addEventListener("DOMContentLoaded", function () {
             ? `${baseUrl}&date=${encodeURIComponent(selectedDate)}`
             : baseUrl;
 
-        fetch(url)
+        return fetch(url)
             .then(r => r.text())
             .then(html => {
                 if (host) {
@@ -67,6 +68,130 @@ document.addEventListener("DOMContentLoaded", function () {
                 if (loading) loading.style.display = "none";
             });
     }
+
+    // ---- Hover a day: its question and correct answer (RaceWord: the word) ----
+
+    let tooltip = null;
+
+    function hideTooltip() {
+        if (tooltip) tooltip.hidden = true;
+    }
+
+    document.addEventListener("mouseover", function (e) {
+        const day = e.target.closest(".filter-date[data-preview]");
+        if (!day || !day.dataset.preview || draggingFrom) return;
+        if (!tooltip) {
+            tooltip = document.createElement("div");
+            tooltip.id = "calendar-tooltip";
+            document.body.appendChild(tooltip);
+        }
+        tooltip.textContent = day.dataset.preview;
+        tooltip.hidden = false;
+        const box = day.getBoundingClientRect();
+        const left = Math.min(Math.max(8, box.left), window.innerWidth - tooltip.offsetWidth - 8);
+        const below = box.bottom + 8 + tooltip.offsetHeight < window.innerHeight;
+        tooltip.style.left = left + "px";
+        tooltip.style.top = (below ? box.bottom + 8 : box.top - tooltip.offsetHeight - 8) + "px";
+    });
+
+    document.addEventListener("mouseout", function (e) {
+        const day = e.target.closest(".filter-date[data-preview]");
+        if (day && !day.contains(e.relatedTarget)) hideTooltip();
+    });
+
+    // ---- Drag a day onto another: its question runs there, the days between shift ----
+
+    let draggingFrom = null;
+
+    function niceDate(iso) {
+        const [y, m, d] = iso.split("-").map(Number);
+        return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    }
+
+    function addDays(iso, n) {
+        const [y, m, d] = iso.split("-").map(Number);
+        const dt = new Date(y, m - 1, d + n);
+        const pad = v => (v < 10 ? "0" + v : "" + v);
+        return dt.getFullYear() + "-" + pad(dt.getMonth() + 1) + "-" + pad(dt.getDate());
+    }
+
+    function showMoveStatus(text, isError) {
+        const el = document.getElementById("calendar-move-status");
+        if (!el) return;
+        el.textContent = text;
+        el.classList.toggle("error", !!isError);
+        el.hidden = false;
+    }
+
+    document.addEventListener("dragstart", function (e) {
+        const day = e.target.closest && e.target.closest(".filter-date[draggable='true']");
+        if (!day) return;
+        draggingFrom = day.dataset.date;
+        hideTooltip();
+        day.classList.add("dragging");
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", draggingFrom);
+    });
+
+    document.addEventListener("dragend", function () {
+        draggingFrom = null;
+        document.querySelectorAll(".filter-date.dragging, .filter-date.drop-hover")
+            .forEach(d => d.classList.remove("dragging", "drop-hover"));
+    });
+
+    document.addEventListener("dragover", function (e) {
+        const day = e.target.closest && e.target.closest(".calendar-drop-target");
+        if (!day || !draggingFrom || day.dataset.date === draggingFrom) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        document.querySelectorAll(".filter-date.drop-hover").forEach(d => { if (d !== day) d.classList.remove("drop-hover"); });
+        day.classList.add("drop-hover");
+    });
+
+    document.addEventListener("drop", function (e) {
+        const day = e.target.closest && e.target.closest(".calendar-drop-target");
+        if (!day || !draggingFrom) return;
+        e.preventDefault();
+        const from = draggingFrom;
+        const to = day.dataset.date;
+        day.classList.remove("drop-hover");
+        if (from === to) return;
+
+        const between = to < from
+            ? `The questions on ${niceDate(to)} – ${niceDate(addDays(from, -1))} each move one day later.`
+            : `The questions on ${niceDate(addDays(from, 1))} – ${niceDate(to)} each move one day earlier.`;
+        if (!confirm(`Move the ${niceDate(from)} question to ${niceDate(to)}?\n\n${between}`)) return;
+
+        const token = document.querySelector("#calendar-move-form input[name='__RequestVerificationToken']")?.value || "";
+        showMoveStatus("Moving…", false);
+        fetch("/MiniGames/MoveDailyGame", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+            body: new URLSearchParams({
+                divisionId: getDivisionId(),
+                mode: selectedMode,
+                from: from,
+                to: to,
+                __RequestVerificationToken: token
+            }).toString()
+        })
+            .then(r => r.json().then(body => ({ ok: r.ok, body })))
+            .then(({ ok, body }) => {
+                if (!ok) {
+                    showMoveStatus(body.error || "Could not move the question.", true);
+                    return;
+                }
+                selectedDate = to;
+                const ym = parseYM(to);
+                if (ym) cursor = ym;
+                const changed = body.moved || 0;
+                return loadCalendar().then(() => {
+                    showMoveStatus(`Moved to ${niceDate(to)}. ${changed} question${changed === 1 ? "" : "s"} changed date.`, false);
+                    loadMiniGame();
+                });
+            })
+            .catch(() => showMoveStatus("Could not move the question. Check your connection and try again.", true));
+    });
 
 
     function loadMiniGameSetting() {

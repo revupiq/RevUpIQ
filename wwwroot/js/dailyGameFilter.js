@@ -69,6 +69,29 @@ document.addEventListener("DOMContentLoaded", function () {
             });
     }
 
+    // Opens a game and day, e.g. from a Search Games result
+    window.DailyGames = {
+        open(mode, date) {
+            const btn = document.querySelector(`.filter-mode[data-mode='${mode}']`);
+            if (!btn || !parseYM(date)) return;
+            document.querySelectorAll(".filter-mode").forEach(b => b.classList.remove("selected"));
+            btn.classList.add("selected");
+            selectedMode = mode;
+            selectedDate = date;
+            cursor = parseYM(date);
+            updateCalendarModeText();
+            loadMiniGameSetting();
+            loadCalendar().then(() => {
+                // The chosen day in view, in the row and on the page
+                const day = document.querySelector("#calendar-days .filter-date.selected");
+                const row = day?.closest(".calendar-scroll-container");
+                if (day && row) row.scrollLeft = day.offsetLeft - row.offsetLeft - row.clientWidth / 2 + day.offsetWidth / 2;
+                document.getElementById("calendarHost")?.scrollIntoView({ behavior: "smooth", block: "start" });
+            });
+            loadMiniGame();
+        }
+    };
+
     // ---- Hover a day: its question and correct answer (RaceWord: the word) ----
 
     let tooltip = null;

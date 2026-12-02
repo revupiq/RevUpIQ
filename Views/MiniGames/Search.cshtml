@@ -1,0 +1,133 @@
+@using Microsoft.AspNetCore.Html
+@using System.Text.RegularExpressions
+@using RevUpIQ.Admin.Models.MiniGames
+@model GameSearchViewModel
+@{
+    ViewData["Title"] = "Search Games";
+    var today = DisplayTime.Today;
+
+    // The text with every match of the search wrapped in <mark>, HTML-encoded
+    IHtmlContent Mark(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return HtmlString.Empty;
+        if (Model.Query.Length == 0) return new HtmlString(System.Net.WebUtility.HtmlEncode(text));
+        var parts = Regex.Split(text, "(" + Regex.Escape(Model.Query) + ")", RegexOptions.IgnoreCase);
+        var html = string.Concat(parts.Select((p, i) => i % 2 == 1
+            ? "<mark>" + System.Net.WebUtility.HtmlEncode(p) + "</mark>"
+            : System.Net.WebUtility.HtmlEncode(p)));
+        return new HtmlString(html);
+    }
+
+    string GameLabel(GameModeType g) => g switch
+    {
+        GameModeType.PhotoGuess => "Photo Guess",
+        GameModeType.RaceWord => "RaceWord",
+        _ => "Trivia"
+    };
+}
+
+<link rel="stylesheet" href="~/css/faqs.css" asp-append-version="true" />
+
+<div class="faq-page">
+    <div class="faq-header">
+        <h2 class="faq-title">Search Games</h2>
+        <a href="/" class="faq-btn">Back to dashboard</a>
+    </div>
+
+    <p class="faq-intro">
+        Find daily questions by a word or name in the question or any of its answers.
+        For RaceWord, the word and its category are searched.
+    </p>
+
+    <form method="get" asp-action="Search" class="game-search-form">
+        <input name="q" value="@Model.Query" class="faq-input game-search-input" maxlength="100"
+               placeholder="e.g. Shannon Babb, Eldora, Knoxville" autofocus />
+        <select name="divisionId" class="faq-input game-search-select" aria-label="Division">
+            <option value="">All divisions</option>
+            @foreach (var d in Model.Divisions)
+            {
+                <option value="@d.Id" selected="@(Model.DivisionId == d.Id)">@d.Name@(d.IsActive ? "" : " (inactive)")</option>
+            }
+        </select>
+        <select name="game" class="faq-input game-search-select" aria-label="Game">
+            <option value="">All games</option>
+            <option value="Trivia" selected="@(Model.Game == GameModeType.Trivia)">Trivia</option>
+            <option value="PhotoGuess" selected="@(Model.Game == GameModeType.PhotoGuess)">Photo Guess</option>
+            <option value="RaceWord" selected="@(Model.Game == GameModeType.RaceWord)">RaceWord</option>
+        </select>
+        <button type="submit" class="faq-btn faq-btn-primary">Search</button>
+    </form>
+
+    @if (Model.Error != null)
+    {
+        <div class="faq-banner error" role="alert">@Model.Error</div>
+    }
+    else if (!Model.Searched && Model.Query.Length > 0)
+    {
+        <div class="faq-empty">Type at least 2 letters.</div>
+    }
+    else if (Model.Searched && Model.Results.Count == 0)
+    {
+        <div class="faq-empty">No questions or answers contain “@Model.Query”.</div>
+    }
+    else if (Model.Searched)
+    {
+        <p class="game-search-count">
+            @Model.Results.Count result@(Model.Results.Count == 1 ? "" : "s") for “@Model.Query”, newest date first.
+            @if (Model.Truncated)
+            {
+                <span>Showing the newest only: add a division or game to narrow it down.</span>
+            }
+        </p>
+
+        <ol class="faq-list">
+            @foreach (var r in Model.Results)
+            {
+                var when = r.Date.Date == today ? "Today" : r.Date.Date > today ? "Upcoming" : "Played";
+                <li class="faq-card">
+                    <div class="faq-card-top">
+                        <span class="faq-chip faq-chip-category">@GameLabel(r.Game)</span>
+                        <span class="faq-chip">@r.DivisionName</span>
+                        <span class="faq-chip">@r.Date.ToString("ddd, MMM d, yyyy")</span>
+                        <span class="faq-chip @(when == "Played" ? "inactive" : "active")">@when</span>
+                    </div>
+
+                    @if (r.Game == GameModeType.RaceWord)
+                    {
+                        <p class="faq-question">Word: @Mark(r.Question)</p>
+                        @if (!string.IsNullOrWhiteSpace(r.Correct))
+                        {
+                            <p class="faq-answer">Category: @Mark(r.Correct)</p>
+                        }
+                    }
+                    else
+                    {
+                        <p class="faq-question">@Mark(r.Question)</p>
+                        <p class="faq-answer game-search-answers">
+                            <span class="game-search-correct">✓ @Mark(r.Correct)</span>
+                            @foreach (var a in r.OtherAnswers)
+                            {
+                                <span class="game-search-wrong">· @Mark(a)</span>
+                            }
+                        </p>
+                    }
+
+                    <div class="faq-actions">
+                        <a class="faq-btn" href="/Divisions/Details/@r.DivisionId?mode=@r.Game&date=@r.Date.ToString("yyyy-MM-dd")">Open in calendar</a>
+                    </div>
+                </li>
+            }
+        </ol>
+    }
+</div>
+
+<style>
+    .game-search-form { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 0 0 18px; }
+    .game-search-input { flex: 1 1 260px; }
+    .game-search-select { flex: 0 1 190px; }
+    .game-search-count { color: var(--white); opacity: .85; font-size: 14px; }
+    .game-search-answers { white-space: normal; }
+    .game-search-correct { color: #19c37d; font-weight: 700; margin-right: 10px; }
+    .game-search-wrong { opacity: .85; margin-right: 10px; }
+    .faq-card mark { background: var(--yellow); color: var(--dark-blue); border-radius: 3px; padding: 0 2px; }
+</style>

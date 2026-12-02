@@ -3,6 +3,9 @@ using RevUpIQ.Admin.Infrastructure;
 using RevUpIQ.Admin.Models.MiniGames;
 using RevUpIQ.Admin.Infrastructure;
 using Supabase;
+using Supabase.Postgrest.Interfaces;
+using QueryFilter = Supabase.Postgrest.QueryFilter;
+using RevUpIQ.Admin.Models.Division;
 using static Supabase.Postgrest.Constants;
 
 namespace RevUpIQ.Admin.Controllers
@@ -192,6 +195,94 @@ namespace RevUpIQ.Admin.Controllers
                         : "Could not save the answer order. Please try again."
                 });
             }
+        }
+
+        private const int MaxSearchResults = 150;
+
+        // Search Games: daily questions (every division and game, or one of each)
+        // whose question or answers contain the words, newest first. RaceWord
+        // matches on its word and category. Opening a result shows that day in
+        // the division's calendar.
+        [HttpGet]
+        public async Task<IActionResult> Search(string? q, int? divisionId, GameModeType? game)
+        {
+            var vm = new GameSearchViewModel
+            {
+                // Letters, digits, spaces and . ' - & only: the rest would break the
+                // database filter, and isn't in questions anyway
+                Query = System.Text.RegularExpressions.Regex.Replace(
+                    System.Text.RegularExpressions.Regex.Replace(q ?? "", @"[^\p{L}\p{N} .'\-&]", " "), @"\s+", " ").Trim(),
+                DivisionId = divisionId is > 0 ? divisionId : null,
+                Game = game is GameModeType.Trivia or GameModeType.PhotoGuess or GameModeType.RaceWord ? game : null,
+            };
+
+            try
+            {
+                vm.Divisions = (await _supabase.From<DivisionDto>().Get()).Models
+                    .Where(d => !d.IsPass).OrderBy(d => d.SortIndex).ThenBy(d => d.Id).ToList();
+
+                if (vm.Query.Length >= 2)
+                {
+                    vm.Searched = true;
+                    var like = $"%{vm.Query}%";
+                    List<IPostgrestQueryFilter> Any(params string[] columns) =>
+                        columns.Select(c => (IPostgrestQueryFilter)new QueryFilter(c, Operator.ILike, like)).ToList();
+                    var names = vm.Divisions.ToDictionary(d => d.Id, d => d.Name);
+                    string Name(long id) => names.GetValueOrDefault((int)id, $"Division {id}");
+
+                    if (vm.Game is null or GameModeType.Trivia)
+                    {
+                        var query = _supabase.From<TriviaDailyDto>()
+                            .Or(Any("question", "real_answer", "answer1", "answer2", "answer3"));
+                        if (vm.DivisionId is int d) query = query.Filter("division_id", Operator.Equals, d);
+                        var rows = (await query.Order("game_date", Ordering.Descending).Limit(MaxSearchResults + 1).Get()).Models;
+                        vm.Truncated |= rows.Count > MaxSearchResults;
+                        vm.Results.AddRange(rows.Take(MaxSearchResults).Select(x => new GameSearchResult
+                        {
+                            Game = GameModeType.Trivia, Id = x.Id, DivisionId = (int)x.DivisionId, DivisionName = Name(x.DivisionId),
+                            Date = x.GameDate, Question = x.Question, Correct = x.RealAnswer,
+                            OtherAnswers = new() { x.Answer1, x.Answer2, x.Answer3 }
+                        }));
+                    }
+
+                    if (vm.Game is null or GameModeType.PhotoGuess)
+                    {
+                        var query = _supabase.From<PhotoGuessDailyDto>()
+                            .Or(Any("question", "real_answer", "answer1", "answer2", "answer3"));
+                        if (vm.DivisionId is int d) query = query.Filter("division_id", Operator.Equals, d);
+                        var rows = (await query.Order("game_date", Ordering.Descending).Limit(MaxSearchResults + 1).Get()).Models;
+                        vm.Truncated |= rows.Count > MaxSearchResults;
+                        vm.Results.AddRange(rows.Take(MaxSearchResults).Select(x => new GameSearchResult
+                        {
+                            Game = GameModeType.PhotoGuess, Id = x.Id, DivisionId = (int)x.DivisionId, DivisionName = Name(x.DivisionId),
+                            Date = x.GameDate, Question = x.Question, Correct = x.RealAnswer,
+                            OtherAnswers = new() { x.Answer1, x.Answer2, x.Answer3 }
+                        }));
+                    }
+
+                    if (vm.Game is null or GameModeType.RaceWord)
+                    {
+                        var query = _supabase.From<RaceWordDailyDto>().Or(Any("target_word", "category"));
+                        if (vm.DivisionId is int d) query = query.Filter("division_id", Operator.Equals, d);
+                        var rows = (await query.Order("game_date", Ordering.Descending).Limit(MaxSearchResults + 1).Get()).Models;
+                        vm.Truncated |= rows.Count > MaxSearchResults;
+                        vm.Results.AddRange(rows.Take(MaxSearchResults).Select(x => new GameSearchResult
+                        {
+                            Game = GameModeType.RaceWord, Id = x.Id, DivisionId = (int)x.DivisionId, DivisionName = Name(x.DivisionId),
+                            Date = x.GameDate, Question = x.TargetWord, Correct = x.Category
+                        }));
+                    }
+
+                    vm.Results = vm.Results.OrderByDescending(r => r.Date).ThenBy(r => r.DivisionName).ToList();
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Game search failed: {ex.Message}");
+                vm.Error = "The search could not run. Please try again.";
+            }
+
+            return View("Search", vm);
         }
 
         private static string? MoveGameName(GameModeType mode) => mode switch

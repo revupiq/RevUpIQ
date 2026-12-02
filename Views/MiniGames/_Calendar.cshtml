@@ -9,66 +9,103 @@
 
     var year = baseDate.Year;
     var month = baseDate.Month;
+    var firstOfMonth = new DateTime(year, month, 1);
     var daysInMonth = DateTime.DaysInMonth(year, month);
-    var monthText = new DateTime(year, month, 1).ToString("MMMM yyyy");
+    var monthText = firstOfMonth.ToString("MMMM yyyy");
 
     var flags = ViewData["DayFlags"] as Dictionary<int, bool> ?? new();
     var noImageDays = ViewData["NoImageDays"] as HashSet<int> ?? new();
     var previews = ViewData["DayPreviews"] as Dictionary<int, string> ?? new();
     var today = DisplayTime.Today;
+    var gameName = Model.Mode switch
+    {
+        GameModeType.PhotoGuess => "Photo Guess",
+        GameModeType.RaceWord => "RaceWord",
+        _ => "Trivia"
+    };
+
+    // The whole month in rows of seven days from the 1st (Week 1 = the 1st-7th),
+    // so it fits without scrolling
+    var weeks = (daysInMonth + 6) / 7;
 }
 
 @* For MoveDailyGame (dailyGameFilter.js sends it with the drop) *@
 <form id="calendar-move-form" style="display:none">@Html.AntiForgeryToken()</form>
 
-
-<div class="calendar-header" style="display:flex; align-items:center; gap:12px; margin-bottom:12px;">
-    <button id="prev-month" class="admin-button" style="padding:4px 10px; font-size:14px;">◀</button>
-    <div id="calendar-title"
-        style="font-size:18px; font-weight:600; color:var(--white); min-width:140px; text-align:center;">
-        @monthText
+<div class="calendar-month-card">
+    <div class="calendar-month-header">
+        <div class="calendar-month-title">
+            <span class="calendar-month-icon" aria-hidden="true">📅</span>
+            <span id="calendar-title">@monthText</span>
+        </div>
+        <div class="calendar-month-nav">
+            <button id="prev-month" type="button" class="calendar-nav-button" aria-label="Previous month">‹</button>
+            <select id="calendar-month-select" class="calendar-month-select" aria-label="Choose a month">
+                @for (var i = -12; i <= 12; i++)
+                {
+                    var m = firstOfMonth.AddMonths(i);
+                    <option value="@m.ToString("yyyy-MM")" selected="@(i == 0)">@m.ToString("MMMM yyyy")</option>
+                }
+            </select>
+            <button id="next-month" type="button" class="calendar-nav-button" aria-label="Next month">›</button>
+        </div>
     </div>
-    <button id="next-month" class="admin-button" style="padding:4px 10px; font-size:14px;">▶</button>
-</div>
 
-<p class="calendar-move-hint">
-    Hover a day to see its question. Drag an upcoming day onto another upcoming day to move its question there;
-    the days in between shift one day to make room.
-</p>
-<div id="calendar-move-status" class="calendar-move-status" role="status" hidden></div>
+    <p class="calendar-move-hint">
+        Hover a day to preview its question. Drag an upcoming day onto another upcoming day to move its question there;
+        the days in between shift one day to make room.
+    </p>
+    <div id="calendar-move-status" class="calendar-move-status" role="status" hidden></div>
 
-<div class="calendar-scroll-container">
-    <div class="calendar-items-row" id="calendar-days">
-        @for (var day = 1; day <= daysInMonth; day++)
+    <div class="calendar-month-grid" id="calendar-days">
+        @for (var w = 0; w < weeks; w++)
         {
-            var date = new DateTime(year, month, day);
-            var isSelected = selected.HasValue && date.Date == selected.Value;
-            var isToday = date.Date == DisplayTime.Today;
-            var isActive = flags.ContainsKey(day) && flags[day];
-            // Only upcoming days move: today's question is live, earlier ones are history
-            var isUpcoming = date.Date > today;
-            var preview = previews.GetValueOrDefault(day);
+            var firstDay = w * 7 + 1;
+            var lastDay = Math.Min(firstDay + 6, daysInMonth);
 
-            <div class="calendar-day filter-date
-                            @(isSelected ? "selected" : "")
-                            @(isActive ? "" : "calendar-disabled")
-                            @(isUpcoming ? "calendar-drop-target" : "")" data-date="@date.ToString("yyyy-MM-dd")"
-                 data-preview="@preview"
-                 draggable="@((isActive && isUpcoming) ? "true" : "false")">
-
-                <div class="calendar-week">@date.ToString("ddd")</div>
-                <div class="calendar-number">@day</div>
-                <div class="calendar-month">@date.ToString("MMM")</div>
-
-                @if (isToday)
-                {
-                    <div class="calendar-today">TODAY</div>
-                }
-                @if (noImageDays.Contains(day))
-                {
-                    <div class="calendar-no-image" title="Unpublished — no image">NO IMAGE</div>
-                }
+            <div class="calendar-week-label">
+                <span class="calendar-week-name">Week @(w + 1)</span>
+                <span class="calendar-week-range">@firstOfMonth.AddDays(firstDay - 1).ToString("MMM d") – @firstOfMonth.AddDays(lastDay - 1).ToString("MMM d")</span>
             </div>
+
+            @for (var day = firstDay; day <= lastDay; day++)
+            {
+                var date = new DateTime(year, month, day);
+                var isSelected = selected.HasValue && date.Date == selected.Value;
+                var isToday = date.Date == today;
+                var isActive = flags.ContainsKey(day) && flags[day];
+                // Only upcoming days move: today's question is live, earlier ones are history
+                var isUpcoming = date.Date > today;
+                var preview = previews.GetValueOrDefault(day);
+
+                <div class="calendar-day filter-date
+                                @(isSelected ? "selected" : "")
+                                @(isToday ? "calendar-is-today" : "")
+                                @(isActive ? "" : "calendar-disabled")
+                                @(isUpcoming ? "calendar-drop-target" : "")" data-date="@date.ToString("yyyy-MM-dd")"
+                     data-preview="@preview"
+                     data-preview-title="@date.ToString("ddd, MMM d") – @gameName"
+                     draggable="@((isActive && isUpcoming) ? "true" : "false")">
+
+                    <div class="calendar-week">@date.ToString("ddd")</div>
+                    <div class="calendar-number">@date.ToString("MMM") @day</div>
+
+                    @if (isToday)
+                    {
+                        <div class="calendar-today">TODAY</div>
+                    }
+                    @if (noImageDays.Contains(day))
+                    {
+                        <div class="calendar-no-image" title="Unpublished — no image">NO IMAGE</div>
+                    }
+                </div>
+            }
+
+            @* Keeps a short last week's tiles in their columns *@
+            @for (var pad = lastDay - firstDay + 1; pad < 7; pad++)
+            {
+                <div class="calendar-day-empty" aria-hidden="true"></div>
+            }
         }
     </div>
 </div>

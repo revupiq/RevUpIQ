@@ -81,16 +81,21 @@ document.addEventListener("DOMContentLoaded", function () {
             cursor = parseYM(date);
             updateCalendarModeText();
             loadMiniGameSetting();
-            loadCalendar().then(() => {
-                // The chosen day in view, in the row and on the page
-                const day = document.querySelector("#calendar-days .filter-date.selected");
-                const row = day?.closest(".calendar-scroll-container");
-                if (day && row) row.scrollLeft = day.offsetLeft - row.offsetLeft - row.clientWidth / 2 + day.offsetWidth / 2;
-                document.getElementById("calendarHost")?.scrollIntoView({ behavior: "smooth", block: "start" });
-            });
+            loadCalendar().then(() =>
+                document.getElementById("calendarHost")?.scrollIntoView({ behavior: "smooth", block: "start" }));
             loadMiniGame();
         }
     };
+
+    // The month dropdown next to the arrows
+    document.addEventListener("change", function (e) {
+        if (e.target.id !== "calendar-month-select") return;
+        const ym = parseYM(e.target.value + "-01");
+        if (!ym) return;
+        cursor = ym;
+        selectedDate = "";
+        loadCalendar();
+    });
 
     // ---- Hover a day: its question and correct answer (RaceWord: the word) ----
 
@@ -98,6 +103,32 @@ document.addEventListener("DOMContentLoaded", function () {
 
     function hideTooltip() {
         if (tooltip) tooltip.hidden = true;
+    }
+
+    // "Thu, Dec 10 – Trivia", then Question / Answer (RaceWord: Word); a day
+    // with two questions lists both
+    function fillTooltip(day) {
+        tooltip.replaceChildren();
+        tooltip.classList.add("calendar-tooltip-rich");
+        const add = (cls, text) => {
+            const el = document.createElement("div");
+            if (cls) el.className = cls;
+            el.textContent = text;
+            tooltip.appendChild(el);
+        };
+        if (day.dataset.previewTitle) add("calendar-tooltip-title", day.dataset.previewTitle);
+        for (const block of day.dataset.preview.split("\n\n")) {
+            for (const line of block.split("\n")) {
+                const m = line.match(/^(Answer|Word): (.*)$/);
+                if (m) {
+                    add("calendar-tooltip-label", m[1] + ":");
+                    add("", m[2]);
+                } else {
+                    add("calendar-tooltip-label", "Question:");
+                    add("", line);
+                }
+            }
+        }
     }
 
     document.addEventListener("mouseover", function (e) {
@@ -108,7 +139,7 @@ document.addEventListener("DOMContentLoaded", function () {
             tooltip.id = "calendar-tooltip";
             document.body.appendChild(tooltip);
         }
-        tooltip.textContent = day.dataset.preview;
+        fillTooltip(day);
         tooltip.hidden = false;
         const box = day.getBoundingClientRect();
         const left = Math.min(Math.max(8, box.left), window.innerWidth - tooltip.offsetWidth - 8);

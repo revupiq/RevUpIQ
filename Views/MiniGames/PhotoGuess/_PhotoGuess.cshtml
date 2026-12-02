@@ -50,11 +50,21 @@
             </div>
         }
 
-        <div class="trivia-options">
-            <button class="trivia-option correct">@Model.RealAnswer</button>
-            <button class="trivia-option">@Model.Answer1</button>
-            <button class="trivia-option">@Model.Answer2</button>
-            <button class="trivia-option">@Model.Answer3</button>
+        var answers = MiniGamesController.ArrangeAnswers(Model.RealAnswer, Model.Answer1, Model.Answer2, Model.Answer3, Model.AnswerOrder);
+        var isFixed = Model.AnswerOrder != null;
+        @* Drag the answers to set the order players see (dailyGameFilter.js); with none set they get a new random mix each play *@
+        <form class="answer-order-form" style="display:none">@Html.AntiForgeryToken()</form>
+        <div class="trivia-options" data-answer-game="photoGuess" data-question-id="@Model.Id">
+            @foreach (var (index, text) in answers)
+            {
+                <div class="trivia-option @(index == 0 ? "correct" : "")" draggable="true" data-answer-index="@index">@text</div>
+            }
+        </div>
+        <div class="answer-order-bar">
+            <span class="answer-order-status">@(isFixed
+                ? "Fixed order: every player sees the answers in this order."
+                : "Random order: players get a new mix each time. Drag the answers to set a fixed order.")</span>
+            <button type="button" class="answer-order-random" hidden="@(!isFixed)">Back to random</button>
         </div>
 
         @if (!string.IsNullOrWhiteSpace(Model.FunFact))

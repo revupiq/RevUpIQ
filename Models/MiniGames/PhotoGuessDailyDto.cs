@@ -21,6 +21,11 @@ public class PhotoGuessDailyDto : BaseModel
     [Column("image_url")]
     public string? ImageUrl { get; set; }
 
+    // Fixed order of the answers, positions into [real_answer, answer1, answer2,
+    // answer3]; null = shuffled each play. Written only by SetAnswerOrder.
+    [Column("answer_order", ignoreOnInsert: true, ignoreOnUpdate: true)]
+    public short[]? AnswerOrder { get; set; }
+
     [Column("real_answer")]
     public string RealAnswer { get; set; } = string.Empty;
 

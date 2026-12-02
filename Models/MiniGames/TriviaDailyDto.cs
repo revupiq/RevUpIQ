@@ -16,6 +16,11 @@ public class TriviaDailyDto : BaseModel
     [Column("question")]
     public string Question { get; set; } = string.Empty;
 
+    // Fixed order of the answers, positions into [real_answer, answer1, answer2,
+    // answer3]; null = shuffled each play. Written only by SetAnswerOrder.
+    [Column("answer_order", ignoreOnInsert: true, ignoreOnUpdate: true)]
+    public short[]? AnswerOrder { get; set; }
+
     [Column("real_answer")]
     public string RealAnswer { get; set; } = string.Empty;
 

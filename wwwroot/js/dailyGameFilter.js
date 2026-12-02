@@ -280,6 +280,88 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     });
 
+    // ---- Answer order on the question card: drag to fix it, or back to random ----
+
+    let draggingAnswer = null;
+    let answerStartOrder = "";
+
+    const answerOrderOf = list =>
+        [...list.querySelectorAll(".trivia-option")].map(o => o.dataset.answerIndex).join(",");
+
+    function saveAnswerOrder(list, order) {
+        const card = list.closest(".trivia-game");
+        const status = card?.querySelector(".answer-order-status");
+        const randomBtn = card?.querySelector(".answer-order-random");
+        const token = card?.querySelector(".answer-order-form input[name='__RequestVerificationToken']")?.value || "";
+        const mode = list.dataset.answerGame === "photoGuess" ? "PhotoGuess" : "Trivia";
+        if (status) status.textContent = "Saving…";
+        fetch("/MiniGames/SetAnswerOrder", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+            body: new URLSearchParams({
+                mode: mode,
+                id: list.dataset.questionId,
+                order: order,
+                __RequestVerificationToken: token
+            }).toString()
+        })
+            .then(r => r.json().then(body => ({ ok: r.ok, body })))
+            .then(({ ok, body }) => {
+                if (!ok) {
+                    if (status) status.textContent = body.error || "Could not save the answer order.";
+                    return;
+                }
+                if (status) status.textContent = body.random
+                    ? "Random order: players get a new mix each time. Drag the answers to set a fixed order."
+                    : "Saved. Every player now sees the answers in this order.";
+                if (randomBtn) randomBtn.hidden = !!body.random;
+            })
+            .catch(() => { if (status) status.textContent = "Could not save the answer order. Check your connection and try again."; });
+    }
+
+    document.addEventListener("dragstart", function (e) {
+        const opt = e.target.closest && e.target.closest(".trivia-options[data-answer-game] .trivia-option");
+        if (!opt) return;
+        draggingAnswer = opt;
+        answerStartOrder = answerOrderOf(opt.parentElement);
+        opt.classList.add("dragging");
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", opt.dataset.answerIndex);
+    });
+
+    document.addEventListener("dragover", function (e) {
+        if (!draggingAnswer) return;
+        const list = draggingAnswer.parentElement;
+        const opt = e.target.closest && e.target.closest(".trivia-option");
+        if (!opt || opt.parentElement !== list) return;
+        e.preventDefault();
+        if (opt === draggingAnswer) return;
+        // Moves the answer as you drag, above or below the one under the pointer
+        const box = opt.getBoundingClientRect();
+        const after = e.clientY > box.top + box.height / 2;
+        list.insertBefore(draggingAnswer, after ? opt.nextSibling : opt);
+    });
+
+    document.addEventListener("drop", function (e) {
+        if (draggingAnswer) e.preventDefault();
+    });
+
+    document.addEventListener("dragend", function () {
+        if (!draggingAnswer) return;
+        const list = draggingAnswer.parentElement;
+        draggingAnswer.classList.remove("dragging");
+        draggingAnswer = null;
+        const order = answerOrderOf(list);
+        if (order !== answerStartOrder) saveAnswerOrder(list, order);
+    });
+
+    document.addEventListener("click", function (e) {
+        const btn = e.target.closest(".answer-order-random");
+        if (!btn) return;
+        const list = btn.closest(".trivia-game")?.querySelector(".trivia-options[data-answer-game]");
+        if (list) saveAnswerOrder(list, "");
+    });
+
     loadCalendar();
     loadMiniGameSetting();
     loadMiniGame();

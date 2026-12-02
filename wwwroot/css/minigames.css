@@ -336,3 +336,38 @@
     white-space: nowrap;
     text-overflow: ellipsis;
 }
+
+
+/* Question card: drag the answers to fix their order (or back to random) */
+.trivia-options[data-answer-game] .trivia-option {
+    cursor: grab;
+    user-select: none;
+    text-align: center;
+}
+
+.trivia-options[data-answer-game] .trivia-option.dragging {
+    opacity: 0.45;
+}
+
+.answer-order-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin: 4px 0 16px;
+    font-size: 13px;
+    color: var(--white);
+    opacity: 0.85;
+    flex-wrap: wrap;
+    text-align: center;
+}
+
+.answer-order-random {
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    color: var(--white);
+    border-radius: 8px;
+    padding: 4px 10px;
+    font-size: 12px;
+    cursor: pointer;
+}

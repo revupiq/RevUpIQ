@@ -68,3 +68,10 @@ version whose daily-game calendar has drag and drop. It adds
 `admin_move_daily_game(game, division, from, to)` (service role only): the
 question on `from` runs on `to` and the questions in between shift one day, in
 one transaction. Only upcoming days (after today's UTC-7 game day) move.
+
+# Answer order
+
+Apply the app repo's `supabase/migrations/202612020002_answer_order.sql` before
+deploying the admin version whose question card lets you drag the answers. It
+adds `answer_order` to `trivia_daily` and `photoguess_daily` (null = random each
+play) and `admin_set_answer_order()` (service role only).

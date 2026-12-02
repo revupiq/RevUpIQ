@@ -142,6 +142,58 @@ namespace RevUpIQ.Admin.Controllers
                 .ToDictionary(g => g.Key, g => string.Join("\n\n", g.Select(x => x.Text)));
         }
 
+        // The answers as the card shows them: in the saved order, or a fresh random
+        // mix when none is saved (players then get a new mix each play). Index is
+        // the position in [real answer, answer 1, answer 2, answer 3].
+        public static List<(int Index, string Text)> ArrangeAnswers(
+            string real, string a1, string a2, string a3, short[]? order)
+        {
+            var all = new[] { real, a1, a2, a3 };
+            var valid = order is { Length: 4 } && order.OrderBy(x => x).SequenceEqual(new short[] { 0, 1, 2, 3 });
+            var indices = valid ? order!.Select(x => (int)x).ToArray() : Enumerable.Range(0, 4).OrderBy(_ => Random.Shared.Next()).ToArray();
+            return indices.Select(i => (i, all[i])).ToList();
+        }
+
+        // Drag the answers on the card: saves that order for every player; an
+        // empty order goes back to a random mix each play.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SetAnswerOrder(GameModeType mode, long id, string? order)
+        {
+            var game = mode switch { GameModeType.Trivia => "trivia", GameModeType.PhotoGuess => "photoGuess", _ => null };
+            short[]? positions = null;
+            if (!string.IsNullOrWhiteSpace(order))
+            {
+                var parts = order.Split(',', StringSplitOptions.TrimEntries);
+                if (!parts.All(p => short.TryParse(p, out _)))
+                    return BadRequest(new { error = "That order isn't valid." });
+                positions = parts.Select(short.Parse).ToArray();
+                if (!positions.OrderBy(x => x).SequenceEqual(new short[] { 0, 1, 2, 3 }))
+                    return BadRequest(new { error = "The order must list each of the four answers once." });
+            }
+            if (game == null || id <= 0)
+                return BadRequest(new { error = "Choose a Trivia or Photo Guess question." });
+
+            try
+            {
+                await _supabase.Rpc("admin_set_answer_order", new { p_game = game, p_id = id, p_order = positions });
+                return Json(new { random = positions == null });
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Set answer order failed: {ex.Message}");
+                if (ex.Message.Contains("PGRST202"))
+                    return StatusCode(500, new { error = "Setting the answer order needs the app repo's 202612020002_answer_order.sql applied first." });
+                var reason = System.Text.RegularExpressions.Regex.Match(ex.Message, "\"message\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+                return BadRequest(new
+                {
+                    error = reason.Success
+                        ? System.Text.RegularExpressions.Regex.Unescape(reason.Groups[1].Value)
+                        : "Could not save the answer order. Please try again."
+                });
+            }
+        }
+
         private static string? MoveGameName(GameModeType mode) => mode switch
         {
             GameModeType.Trivia => "trivia",

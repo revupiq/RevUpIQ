@@ -10,32 +10,104 @@
 <h1 style="text-align:center; margin-top:20px;">Users</h1>
 
 <div class="users-container users-list-container">
+    @{
+        var filtered = Model.Profile != "all" || Model.Status != "all";
+        var countText = Model.TotalCount switch
+        {
+            null => "",
+            0 => filtered ? "No users match these filters" : "No users yet",
+            1 => filtered ? "1 user matches" : "1 user",
+            var n => filtered ? $"{n:N0} users match" : $"{n:N0} users"
+        };
+        // "Export 143 users": says what the file will hold
+        var exportText = Model.TotalCount is int total and > 0
+            ? (total == 1 ? "Export 1 user" : $"Export {total:N0} users")
+            : "Export CSV";
+    }
     <div class="users-toolbar">
-        <input type="text"
-               id="userSearch"
-               placeholder="Search by email or phone"
-               onkeyup="filterUsers()" />
+        <div class="users-filters">
+            <label class="users-filter users-filter-search">
+                <span>Search</span>
+                <span class="users-searchbox">
+                    <svg class="users-search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2" />
+                        <path d="M16.5 16.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                    </svg>
+                    <input type="search"
+                           id="userSearch"
+                           placeholder="Email, phone, username or name"
+                           oninput="filterUsers()" />
+                </span>
+            </label>
 
-        <select id="profileFilter" onchange="onProfileFilterChange()">
-            <option value="all" selected="@(Model.Profile == "all")">All users</option>
-            <option value="complete" selected="@(Model.Profile == "complete")">Registration complete</option>
-            <option value="incomplete" selected="@(Model.Profile == "incomplete")">Registration incomplete</option>
-            <option value="unverified" selected="@(Model.Profile == "unverified")">Unverified (deleted after 24h)</option>
-        </select>
+            <label class="users-filter">
+                <span>Registration</span>
+                <select id="profileFilter" onchange="onFilterChange()" class="@(Model.Profile != "all" ? "is-set" : null)">
+                    <option value="all" selected="@(Model.Profile == "all")">All</option>
+                    <option value="complete" selected="@(Model.Profile == "complete")">Complete</option>
+                    <option value="incomplete" selected="@(Model.Profile == "incomplete")">Incomplete</option>
+                    <option value="unverified" selected="@(Model.Profile == "unverified")">Unverified (deleted after 24h)</option>
+                </select>
+            </label>
 
-        <button id="openCreateUser" type="button" class="admin-button">
-            Create User
-        </button>
+            <label class="users-filter">
+                <span>Subscription</span>
+                <select id="statusFilter" onchange="onFilterChange()" class="@(Model.Status != "all" ? "is-set" : null)">
+                    <option value="all" selected="@(Model.Status == "all")">All</option>
+                    <option value="active" selected="@(Model.Status == "active")">Any active subscription</option>
+                    <option value="subscribed" selected="@(Model.Status == "subscribed")">Subscribed</option>
+                    <option value="trial" selected="@(Model.Status == "trial")">Trial</option>
+                    <option value="canceling" selected="@(Model.Status == "canceling")">Canceling</option>
+                    <option value="billing-issue" selected="@(Model.Status == "billing-issue")">Billing issue</option>
+                    <option value="free" selected="@(Model.Status == "free")">Free account</option>
+                    <option value="inactive" selected="@(Model.Status == "inactive")">Inactive</option>
+                    <option value="banned" selected="@(Model.Status == "banned")">Banned</option>
+                </select>
+            </label>
+        </div>
+
+        <div class="users-actions">
+            <div class="users-summary">
+                <span class="users-count" id="usersCount" data-text="@countText">@countText</span>
+                @if (filtered)
+                {
+                    <a class="users-clear" href="@Url.Action("UsersList")">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                        </svg>
+                        Clear filters
+                    </a>
+                }
+            </div>
+
+            <div class="users-buttons">
+                <button id="exportUsers" type="button" class="admin-button admin-button-outline" onclick="exportUsers()" disabled="@(Model.TotalCount == 0)"
+                        title="Download every user matching these filters and the search box as a CSV file">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor"
+                              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <span id="exportUsersLabel" data-text="@exportText">@exportText</span>
+                </button>
+
+                <button id="openCreateUser" type="button" class="admin-button">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                    </svg>
+                    <span>Create User</span>
+                </button>
+            </div>
+        </div>
     </div>
 
     <div id="createUserMessage" class="division-store-message ok users-create-message" role="status" hidden></div>
+    <div id="exportUsersMessage" class="division-store-message error users-create-message" role="alert" hidden></div>
 
     <div class="user-header">
-        <span>Username</span>
-        <span>Email</span>
+        <span>Player</span>
         <span>Phone</span>
-        <span>Created</span>
-        <span>Last Login (UTC−7)</span>
+        <span>Joined</span>
+        <span>Last login</span>
         <span>Registration</span>
         <span>Status</span>
         <span></span>
@@ -45,13 +117,31 @@
         <div id="normalList">
             @foreach (var user in Model.Users)
             {
+                var hasName = !string.IsNullOrWhiteSpace(user.Username);
+                var title = hasName ? user.Username!.Trim() : (user.Email ?? user.Phone ?? "—");
+                var subtitle = hasName ? (user.Email ?? "") : "No profile yet";
+                var hue = user.Id.Sum(c => (int)c) % 360;
                 <div class="user-row"
                      onclick="location.href='@Url.Action("UserDetails", new { id = user.Id })'">
-                    <span>@(string.IsNullOrWhiteSpace(user.Username) ? "—" : user.Username)</span>
-                    <span>@(user.Email ?? "—")</span>
-                    <span>@(user.Phone ?? "—")</span>
-                    <span>@DisplayTime.Format(user.Created_At)</span>
-                    <span>@DisplayTime.Format(user.Last_Sign_In_At, "Never")</span>
+                    <span class="user-player">
+                        <span class="user-avatar" style="--hue:@hue">
+                            @(title.Length > 0 ? char.ToUpperInvariant(title[0]).ToString() : "?")
+                            @if (!string.IsNullOrWhiteSpace(user.ProfilePhotoUrl))
+                            {
+                                <img src="@user.ProfilePhotoUrl" alt="" loading="lazy" onerror="this.remove()" />
+                            }
+                        </span>
+                        <span class="user-player-text">
+                            <strong>@title</strong>
+                            @if (!string.IsNullOrEmpty(subtitle))
+                            {
+                                <small>@subtitle</small>
+                            }
+                        </span>
+                    </span>
+                    <span class="user-muted">@(user.Phone ?? "—")</span>
+                    <span class="user-muted">@DisplayTime.Format(user.Created_At)</span>
+                    <span class="user-muted">@DisplayTime.Format(user.Last_Sign_In_At, "Never")</span>
                     <span>
                         <span class="registration-badge registration-@user.Registration.ToLowerInvariant().Replace(' ', '-')">
                             @user.Registration
@@ -62,10 +152,12 @@
                             @user.SubscriptionStatus
                         </span>
                     </span>
-                    <span>
-                        <button type="button" class="user-delete-btn"
+                    <span class="user-actions">
+                        <button type="button" class="user-delete-btn" title="Delete user" aria-label="Delete user"
                                 data-id="@user.Id" data-email="@(user.Email ?? user.Phone)"
-                                onclick="deleteUser(event, this)">Delete</button>
+                                onclick="deleteUser(event, this)">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                        </button>
                     </span>
                 </div>
             }
@@ -78,6 +170,7 @@
                    asp-route-page="@(Model.Page - 1)"
                    asp-route-perPage="@Model.PerPage"
                    asp-route-profile="@Model.Profile"
+                   asp-route-status="@Model.Status"
                    class="page-link page-link-prev">« Previous</a>
             }
 
@@ -89,6 +182,7 @@
                    asp-route-page="@(Model.Page + 1)"
                    asp-route-perPage="@Model.PerPage"
                    asp-route-profile="@Model.Profile"
+                   asp-route-status="@Model.Status"
                    class="page-link page-link-next">Next »</a>
             }
         </div>
@@ -116,18 +210,19 @@ async function filterUsers() {
     const request = new AbortController();
     usersSearchRequest = request;
 
+    const count = document.getElementById("usersCount");
     if (!query) {
         document.getElementById("normalWrap").style.display = "block";
         document.getElementById("searchWrap").style.display = "none";
+        count.textContent = count.dataset.text;
+        setExportLabel();
         return;
     }
-
-    const profile = document.getElementById("profileFilter").value;
 
     let users;
     try {
         const res = await fetch(
-            `/Users/SearchUsers?q=${encodeURIComponent(query)}&profile=${profile}`,
+            `/Users/SearchUsers?${filterQuery({ q: query })}`,
             { signal: request.signal });
         if (!res.ok) throw new Error("Unable to search users.");
         users = await res.json();
@@ -148,17 +243,48 @@ async function filterUsers() {
         row.className = "user-row";
         row.onclick = () => location.href = `/Users/UserDetails/${u.id}`;
 
-        const addCell = text => {
+        const addCell = (text, cls) => {
             const cell = document.createElement("span");
             cell.textContent = text;
+            if (cls) cell.className = cls;
             row.appendChild(cell);
+            return cell;
         };
 
-        addCell(u.username?.trim() || "—");
-        addCell(u.email ?? "—");
-        addCell(u.phone ?? "—");
-        addCell(AdminTime.format(u.created_At));
-        addCell(AdminTime.format(u.last_Sign_In_At, "Never"));
+        // Avatar, username (or email / phone) and the email under it
+        const hasName = !!u.username?.trim();
+        const title = hasName ? u.username.trim() : (u.email || u.phone || "—");
+        const subtitle = hasName ? (u.email || "") : "No profile yet";
+        const player = document.createElement("span");
+        player.className = "user-player";
+        const avatar = document.createElement("span");
+        avatar.className = "user-avatar";
+        avatar.style.setProperty("--hue", [...u.id].reduce((n, c) => n + c.charCodeAt(0), 0) % 360);
+        avatar.textContent = title.charAt(0).toUpperCase() || "?";
+        if (u.profilePhotoUrl) {
+            const img = document.createElement("img");
+            img.src = u.profilePhotoUrl;
+            img.alt = "";
+            img.loading = "lazy";
+            img.onerror = () => img.remove();
+            avatar.appendChild(img);
+        }
+        const text = document.createElement("span");
+        text.className = "user-player-text";
+        const strong = document.createElement("strong");
+        strong.textContent = title;
+        text.appendChild(strong);
+        if (subtitle) {
+            const small = document.createElement("small");
+            small.textContent = subtitle;
+            text.appendChild(small);
+        }
+        player.append(avatar, text);
+        row.appendChild(player);
+
+        addCell(u.phone ?? "—", "user-muted");
+        addCell(AdminTime.format(u.created_At), "user-muted");
+        addCell(AdminTime.format(u.last_Sign_In_At, "Never"), "user-muted");
 
         const badgeCell = document.createElement("span");
         const badge = document.createElement("span");
@@ -177,10 +303,13 @@ async function filterUsers() {
         row.appendChild(statusCell);
 
         const btnCell = document.createElement("span");
+        btnCell.className = "user-actions";
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "user-delete-btn";
-        btn.textContent = "Delete";
+        btn.title = "Delete user";
+        btn.setAttribute("aria-label", "Delete user");
+        btn.innerHTML = document.querySelector(".user-delete-btn svg")?.outerHTML || "Delete";
         btn.dataset.id = u.id;
         btn.dataset.email = u.email || u.phone || "";
         btn.onclick = e => deleteUser(e, btn);
@@ -192,10 +321,31 @@ async function filterUsers() {
 
     document.getElementById("searchInfo").innerText =
         `Results: ${users.length}`;
+    count.textContent = users.length === 0 ? "No users found"
+        : users.length === 1 ? "1 user found"
+        : `${users.length.toLocaleString()} users found`;
+    setExportLabel(users.length);
 }
 
-function onProfileFilterChange() {
-    const profile = document.getElementById("profileFilter").value;
+// "Export 9 users" for search results; the page's own text without a count
+function setExportLabel(count) {
+    const label = document.getElementById("exportUsersLabel");
+    label.textContent = count === undefined ? label.dataset.text
+        : count === 1 ? "Export 1 user"
+        : `Export ${count.toLocaleString()} users`;
+    document.getElementById("exportUsers").disabled = count === 0;
+}
+
+// The two filters as a query string, plus any extra parameters
+function filterQuery(extra = {}) {
+    return new URLSearchParams({
+        profile: document.getElementById("profileFilter").value,
+        status: document.getElementById("statusFilter").value,
+        ...extra
+    }).toString();
+}
+
+function onFilterChange() {
     const query = document.getElementById("userSearch").value.trim();
 
     if (query) {
@@ -203,7 +353,42 @@ function onProfileFilterChange() {
         return;
     }
 
-    location.href = `@Url.Action("UsersList")?profile=${profile}`;
+    location.href = `@Url.Action("UsersList")?${filterQuery()}`;
+}
+
+// Downloads every user matching the filters and the search box (not just this page)
+async function exportUsers() {
+    const button = document.getElementById("exportUsers");
+    const message = document.getElementById("exportUsersMessage");
+    const query = document.getElementById("userSearch").value.trim();
+
+    const label = document.getElementById("exportUsersLabel");
+    button.disabled = true;
+    const idle = label.textContent;
+    label.textContent = "Exporting…";
+    message.hidden = true;
+
+    try {
+        const res = await fetch(`@Url.Action("ExportUsers")?${filterQuery(query ? { q: query } : {})}`);
+        if (!res.ok) throw new Error(await res.text() || "The export failed. Try again.");
+
+        const name = /filename="?([^";]+)"?/.exec(res.headers.get("Content-Disposition") || "")?.[1]
+            || "revupiq-users.csv";
+        const url = URL.createObjectURL(await res.blob());
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = name;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (error) {
+        message.textContent = error.message;
+        message.hidden = false;
+    } finally {
+        button.disabled = false;
+        label.textContent = idle;
+    }
 }
 
 function deleteUser(event, btn) {

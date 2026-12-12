@@ -33,11 +33,13 @@
 .users-list-container .user-header,
 .users-list-container .user-row {
     /* username, email, phone, created, last login, profile, status, delete */
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) repeat(3, minmax(0, 2fr)) minmax(0, 1fr) minmax(110px, 1fr) minmax(84px, 1fr);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(0, 2fr) repeat(2, minmax(150px, 2fr)) minmax(116px, 1fr) minmax(110px, 1fr) minmax(84px, 1fr);
     gap: 12px;
 }
 
 .users-list-container {
+    /* Digits all the same width, so dates and phone numbers line up */
+    font-variant-numeric: tabular-nums;
     width: calc(100% - 32px);
     box-sizing: border-box;
     min-width: 0;
@@ -168,32 +170,187 @@
     margin: 20px 0;
 }
 
+/* Users toolbar: search and the two filters on top; under a divider, how many
+   users match on the left and the buttons on the right. Wraps on narrow windows. */
 .users-toolbar {
     display: flex;
-    gap: 10px;
+    flex-direction: column;
+    gap: 14px;
     padding: 0 26px;
 }
 
-.users-toolbar input {
-    flex: 1;
+.users-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+}
+
+.users-filter.users-filter-search {
+    flex: 1 1 300px;
     min-width: 0;
-    padding: 10px 12px;
+}
+
+.users-searchbox {
+    position: relative;
+    display: flex;
+}
+
+.users-search-icon {
+    position: absolute;
+    left: 13px;
+    top: 50%;
+    width: 17px;
+    height: 17px;
+    transform: translateY(-50%);
+    color: #8fa6c6;
+    pointer-events: none;
+}
+
+.users-filter {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    flex: 0 1 230px;
+    min-width: 160px;
+}
+
+.users-filter > span:first-child {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #8fa6c6;
+}
+
+.users-toolbar input,
+.users-toolbar select {
+    width: 100%;
+    box-sizing: border-box;
+    height: 42px;
+    padding: 0 12px;
     border-radius: 8px;
     border: 1px solid var(--mid-dark-blue);
     background: #0b1a33;
+    color: #fff;
+    font: inherit;
+    font-size: 14px;
+}
+
+.users-toolbar input {
+    padding-left: 38px;
+}
+
+.users-toolbar input::placeholder {
+    color: #6f86a8;
+}
+
+/* Our own arrow: the browser's sits too close to the edge on the dark field */
+.users-toolbar select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 36px;
+    cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='%238fa6c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    background-size: 16px;
+}
+
+/* A filter that's switched on */
+.users-toolbar select.is-set {
+    border-color: var(--secondary);
+    background-color: #0f2850;
+}
+
+.users-toolbar input:focus,
+.users-toolbar select:focus {
+    outline: none;
+    border-color: var(--secondary);
+    box-shadow: 0 0 0 3px rgba(69, 148, 254, 0.25);
+}
+
+.users-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(69, 148, 254, 0.18);
+}
+
+.users-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+}
+
+.users-count {
+    color: #c9d6ea;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.users-clear {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px 4px 8px;
+    border-radius: 999px;
+    background: rgba(69, 148, 254, 0.12);
+    color: #8fc1ff;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.users-clear:hover {
+    background: rgba(69, 148, 254, 0.22);
     color: #fff;
 }
 
-.users-toolbar select {
-    padding: 10px 12px;
-    border-radius: 8px;
-    border: 1px solid var(--mid-dark-blue);
-    background: #0b1a33;
-    color: #fff;
+.users-clear svg {
+    width: 13px;
+    height: 13px;
+}
+
+.users-buttons {
+    display: flex;
+    gap: 10px;
+    margin-left: auto;
 }
 
 .users-toolbar .admin-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
     white-space: nowrap;
+}
+
+.users-toolbar .admin-button svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+}
+
+.users-toolbar .admin-button:disabled {
+    opacity: 0.65;
+    cursor: progress;
+}
+
+/* Quieter than the main action next to it */
+.admin-button.admin-button-outline {
+    background: transparent;
+    color: var(--secondary);
+    box-shadow: inset 0 0 0 1px var(--secondary);
+}
+
+.admin-button.admin-button-outline:hover:not(:disabled) {
+    background: rgba(69, 148, 254, 0.14);
+    color: #fff;
 }
 
 .users-create-message {
@@ -350,4 +507,246 @@
 .status-badge.status-free {
     background: rgba(0, 110, 255, 0.2);
     color: #6fb0ff;
+}
+
+/* Player page: Export CSV next to Ban / Delete, readable on any cover photo */
+.user-export-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+    background: rgba(2, 40, 89, 0.88);
+    box-shadow: inset 0 0 0 1px rgba(143, 193, 255, 0.55);
+    backdrop-filter: blur(4px);
+}
+
+.user-export-button:hover {
+    background: var(--secondary);
+    color: var(--white);
+}
+
+.user-export-button svg {
+    width: 16px;
+    height: 16px;
+}
+
+/* ---- Users list: a clean table ----
+   One "Player" column (avatar, username, email), left-aligned columns, quiet
+   row lines with a hover highlight, small badges and a trash icon. */
+.users-list-container {
+    max-width: 1280px;
+}
+
+.users-list-container .user-header,
+.users-list-container .user-row {
+    grid-template-columns: minmax(220px, 3fr) minmax(120px, 1.3fr) repeat(2, minmax(140px, 1.4fr)) minmax(118px, 1fr) minmax(108px, 1fr) 44px;
+    gap: 14px;
+}
+
+.users-list-container .user-header {
+    margin: 0 26px;
+    padding: 0 14px 8px;
+    border-bottom: 1px solid rgba(143, 193, 255, 0.18);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #8fa6c6;
+}
+
+.users-list-container .user-header span,
+.users-list-container .user-row > span {
+    text-align: left;
+}
+
+.users-list-container #normalList,
+.users-list-container #searchResults {
+    margin: 0 26px;
+}
+
+.users-list-container .user-row {
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: transparent;
+    border-bottom: 1px solid rgba(143, 193, 255, 0.08);
+    font-weight: 500;
+    font-size: 14px;
+    transition: background-color 0.15s ease;
+}
+
+.users-list-container .user-row:nth-child(even) {
+    background: rgba(255, 255, 255, 0.02);
+}
+
+.users-list-container .user-row:hover {
+    background: rgba(69, 148, 254, 0.12);
+    transform: none;
+}
+
+.users-list-container .user-muted {
+    color: #c9d6ea;
+}
+
+.user-player {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.user-avatar {
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 15px;
+    font-weight: 800;
+    color: #fff;
+    background: hsl(var(--hue, 210) 55% 38%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+}
+
+.user-player-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.user-player-text strong {
+    font-size: 15px;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.user-player-text small {
+    color: #8fa6c6;
+    font-size: 12.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.users-list-container .registration-badge,
+.users-list-container .status-badge {
+    font-size: 12px;
+    padding: 3px 10px;
+}
+
+.users-list-container .user-actions {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.users-list-container .user-delete-btn {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: #8fa6c6;
+    cursor: pointer;
+}
+
+.users-list-container .user-delete-btn svg {
+    width: 17px;
+    height: 17px;
+}
+
+.users-list-container .user-delete-btn:hover {
+    background: rgba(255, 107, 107, 0.15);
+    border-color: rgba(255, 107, 107, 0.5);
+    color: #ff8a8a;
+}
+
+/* Pagination in the page's blue */
+.users-list-container .users-pagination {
+    background: #0b1a33;
+    border: 1px solid rgba(143, 193, 255, 0.2);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+}
+
+.users-list-container .users-pagination .page-link {
+    color: #8fc1ff;
+}
+
+.users-list-container .users-pagination .page-link:hover {
+    background: rgba(69, 148, 254, 0.18);
+    border-color: var(--secondary);
+    color: #fff;
+}
+
+.users-list-container .users-pagination .page-info {
+    color: #c9d6ea;
+}
+
+/* Narrow windows: each player is a small card */
+@media (max-width: 700px) {
+    .users-list-container #normalList,
+    .users-list-container #searchResults {
+        margin: 0 12px;
+    }
+
+    .users-list-container .user-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+        padding: 14px;
+        margin-bottom: 10px;
+        border: 1px solid rgba(143, 193, 255, 0.14);
+        background: rgba(14, 34, 64, 0.9);
+    }
+
+    .users-list-container .user-row > span.user-player {
+        display: flex;
+    }
+
+    .users-list-container .user-row > span:nth-child(1)::before { content: none; }
+    .users-list-container .user-row > span:nth-child(2)::before { content: "Phone"; }
+    .users-list-container .user-row > span:nth-child(3)::before { content: "Joined"; }
+    .users-list-container .user-row > span:nth-child(4)::before { content: "Last login"; }
+    .users-list-container .user-row > span:nth-child(5)::before { content: "Registration"; }
+    .users-list-container .user-row > span:nth-child(6)::before { content: "Status"; }
+    .users-list-container .user-row > span:nth-child(7)::before { content: none; }
+
+    .users-list-container .user-row > span.user-actions {
+        display: flex;
+        justify-content: flex-end;
+    }
+}
+
+.users-list-container .user-player-text,
+.users-list-container .user-player-text small,
+.users-list-container .user-player-text strong {
+    text-align: left;
+    align-self: stretch;
+}
+
+.users-list-container .user-header {
+    background: none;
+    margin-top: 6px;
+}
+
+.users-list-container .user-player-text {
+    justify-content: center;
+    align-self: center;
+}
+
+/* The profile photo covers the first letter; if it fails to load, the letter shows */
+.user-avatar {
+    position: relative;
+    overflow: hidden;
+}
+
+.user-avatar img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
 }

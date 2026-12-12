@@ -38,6 +38,9 @@ namespace RevUpIQ.Admin.Models.Users
         // The profile's Free Account toggle: every active division, no store subscription needed
         public bool FreeAccount { get; set; }
 
+        // The profile photo, when the player has set one (filled in by the admin panel)
+        public string? ProfilePhotoUrl { get; set; }
+
         // "Free", "Trial", "Subscribed", "Canceling", "Billing Issue" or "Inactive" (see SubscriptionStatus)
         public string SubscriptionStatus { get; set; } = "Inactive";
     }

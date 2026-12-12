@@ -27,6 +27,16 @@
                 style="width:100%; height:100%; object-fit:cover; border-bottom:1px solid var(--mid-dark-blue);" />
 
             <div style="position:absolute; top:16px; right:16px; display:flex; gap:10px;">
+                <a class="admin-button user-export-button"
+                   href="@Url.Action("ExportUser", new { id = profile.Id })"
+                   title="Download this player's details, subscriptions and games as a CSV file">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor"
+                              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    Export CSV
+                </a>
+
                 <button type="button" class="admin-button"
                     style="background:#c0392b; color:#fff;" data-ban-user
                     data-user-id="@profile.Id">

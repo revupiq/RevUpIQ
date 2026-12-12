@@ -4,10 +4,8 @@ using System.Text.RegularExpressions;
 
 namespace RevUpIQ.Admin.Infrastructure;
 
-// Fetches the images named in a Photo Guess import file: Google Drive links
-// (file/d/<id>/…, open?id=<id>, uc?id=<id>) or direct links to an image. Only
-// public internet addresses are contacted, so a link in a sheet can't reach the
-// server's own network.
+// Downloads images for the Photo Guess import (Google Drive or direct links).
+// Only public addresses are allowed, so a link can't reach the internal network.
 public static class ImportImageClient
 {
     // The formats the app can show, by content type, with the extension each is stored under

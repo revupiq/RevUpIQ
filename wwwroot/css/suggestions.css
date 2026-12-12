@@ -52,7 +52,7 @@
     padding: 16px 20px;
     display: flex;
     align-items: center;
-    justify-content: space-between; /* 🔥 push delete button to right */
+    justify-content: space-between; /* push delete button to right */
 }
 
 .suggestion-left {

@@ -16,7 +16,7 @@ namespace RevUpIQ.Admin.Controllers
         private const string BucketName = "photoguess";
 
         // Optional fact the app shows under the correct answer on the win and lose screens
-        public const int MaxFunFactLength = 180;
+        public const int MaxFunFactLength = 200;
 
         public MiniGamesController(Client supabase)
         {
@@ -70,19 +70,25 @@ namespace RevUpIQ.Admin.Controllers
             return PartialView("_DailyGameFilter", model);
         }
 
+        // Days of the following month shown under the calendar, so a question can
+        // be dragged into next month without switching months
+        public const int NextMonthPreviewDays = 7;
+
+        // Monday of the week `date` is in (the calendar's rows run Monday to Sunday)
+        public static DateTime WeekStart(DateTime date) =>
+            date.Date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
+
+        // The last day shown under the month: next month's first days, to the end
+        // of the week that holds its 7th
+        public static DateTime NextMonthPreviewEnd(DateTime monthBase) =>
+            WeekStart(monthBase.AddMonths(1).AddDays(NextMonthPreviewDays - 1)).AddDays(6);
+
         public async Task<IActionResult> Calendar(int divisionId, GameModeType mode, int year, int month, string? date)
         {
             var monthBase = new DateTime(year, month, 1);
-            var daysInMonth = DateTime.DaysInMonth(year, month);
+            var end = NextMonthPreviewEnd(monthBase).AddDays(1);
 
-            var previews = await GetDayPreviews(divisionId, mode, monthBase);
-
-            var dayFlags = new Dictionary<int, bool>(daysInMonth);
-            for (int d = 1; d <= daysInMonth; d++)
-                dayFlags[d] = previews.ContainsKey(d);
-
-            ViewData["DayFlags"] = dayFlags;
-            ViewData["DayPreviews"] = previews;
+            ViewData["DayPreviews"] = await GetDayPreviews(divisionId, mode, monthBase, end);
             ViewData["CalendarMonthBase"] = monthBase;
 
             // Photo Guess days whose question has no image yet: the app skips them until one is added
@@ -92,23 +98,23 @@ namespace RevUpIQ.Admin.Controllers
                         .Select("id,game_date,image_url")
                         .Filter("division_id", Operator.Equals, divisionId)
                         .Filter("game_date", Operator.GreaterThanOrEqual, monthBase.ToString("yyyy-MM-dd"))
-                        .Filter("game_date", Operator.LessThan, monthBase.AddMonths(1).ToString("yyyy-MM-dd"))
+                        .Filter("game_date", Operator.LessThan, end.ToString("yyyy-MM-dd"))
                         .Get())
                     .Models.Where(x => string.IsNullOrWhiteSpace(x.ImageUrl))
-                    .Select(x => x.GameDate.Day)
+                    .Select(x => x.GameDate.Date)
                     .ToHashSet();
 
             var model = new DailyGameFilter(divisionId, mode, date ?? "");
             return PartialView("_Calendar", model);
         }
 
-        // What each day of the month holds, for the calendar's hover text: the
-        // question and its correct answer (RaceWord: the word). A day with no
-        // question is missing from the map.
-        private async Task<Dictionary<int, string>> GetDayPreviews(int divisionId, GameModeType mode, DateTime monthBase)
+        // What each day from `start` until `end` holds, for the calendar's hover
+        // text: the question and its correct answer (RaceWord: the word). A day
+        // with no question is missing from the map.
+        private async Task<Dictionary<DateTime, string>> GetDayPreviews(int divisionId, GameModeType mode, DateTime start, DateTime end)
         {
-            string startDate = monthBase.ToString("yyyy-MM-dd");
-            string endDate = monthBase.AddMonths(1).ToString("yyyy-MM-dd");
+            string startDate = start.ToString("yyyy-MM-dd");
+            string endDate = end.ToString("yyyy-MM-dd");
 
             IEnumerable<(DateTime Date, string Text)> days = mode switch
             {
@@ -141,7 +147,7 @@ namespace RevUpIQ.Admin.Controllers
 
             // A day with two questions lists both
             return days
-                .GroupBy(x => x.Date.Day)
+                .GroupBy(x => x.Date.Date)
                 .ToDictionary(g => g.Key, g => string.Join("\n\n", g.Select(x => x.Text)));
         }
 
@@ -199,10 +205,7 @@ namespace RevUpIQ.Admin.Controllers
 
         private const int MaxSearchResults = 150;
 
-        // Search Games: daily questions (every division and game, or one of each)
-        // whose question or answers contain the words, newest first. RaceWord
-        // matches on its word and category. Opening a result shows that day in
-        // the division's calendar.
+        // Searches questions and answers, newest first. RaceWord matches word and category.
         [HttpGet]
         public async Task<IActionResult> Search(string? q, int? divisionId, GameModeType? game)
         {
@@ -293,10 +296,8 @@ namespace RevUpIQ.Admin.Controllers
             _ => null
         };
 
-        // Drag and drop on the calendar: the question on `from` runs on `to`, and
-        // the questions in between shift one day to make room (see
-        // supabase/migrations/202612020001_move_daily_game.sql). Only upcoming
-        // days move.
+        // Moves a question from one day to another and shifts the ones in between.
+        // Upcoming days only. See supabase/migrations/202612020001_move_daily_game.sql.
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> MoveDailyGame(int divisionId, GameModeType mode, string from, string to)
@@ -354,8 +355,9 @@ namespace RevUpIQ.Admin.Controllers
         }
 
         [HttpPost]
-        public async Task<IActionResult> EditMiniGame(int DivisionId, string Mode, string Date)
+        public async Task<IActionResult> EditMiniGame(int DivisionId, string Mode, string Date, string? returnUrl)
         {
+            ViewData["ReturnUrl"] = CalendarReturnUrl(DivisionId, Mode, Date, returnUrl);
             var gameMode = Enum.Parse<GameModeType>(Mode);
             var gameDate = DateTime.Parse(Date).Date;
 
@@ -375,8 +377,9 @@ namespace RevUpIQ.Admin.Controllers
 
 
         [HttpPost]
-        public IActionResult CreateMiniGame(int DivisionId, string Mode, string Date)
+        public IActionResult CreateMiniGame(int DivisionId, string Mode, string Date, string? returnUrl)
         {
+            ViewData["ReturnUrl"] = CalendarReturnUrl(DivisionId, Mode, Date, returnUrl);
             ViewData["DivisionId"] = DivisionId;
             ViewData["Date"] = Date;
             return Mode switch
@@ -386,6 +389,13 @@ namespace RevUpIQ.Admin.Controllers
                 "RaceWord" => View("~/Views/MiniGames/Wordle/Create.cshtml"),
                 _ => NotFound()
             };
+        }
+
+        private string CalendarReturnUrl(int divisionId, string mode, string date, string? returnUrl)
+        {
+            return Url.IsLocalUrl(returnUrl)
+                ? returnUrl!
+                : Url.Action("Details", "Divisions", new { id = divisionId, mode, date })!;
         }
 
         private async Task<object?> LoadGameData(int divisionId, GameModeType mode, DateTime date)
@@ -530,10 +540,8 @@ namespace RevUpIQ.Admin.Controllers
         #endregion
 
         #region Daily Game Imports
-        // Bulk adds Trivia, Photo Guess or RaceWord questions for one division from a CSV file
-        // or a Google Sheet: Preview checks every row and shows what will happen, Import adds
-        // the ready ones. The app shows one question per division per day, so a day that
-        // already has a question is skipped rather than given a second one.
+        // Bulk import from CSV or Google Sheets. Preview checks rows, Import adds them.
+        // Days that already have a question are skipped.
 
         private const int MaxImportBytes = 2_000_000;
         private const int MaxImportRows = 1000;
@@ -671,7 +679,7 @@ namespace RevUpIQ.Admin.Controllers
             var day = DisplayTime.Today.AddDays(1);
             var csv =
                 "date,question,correct_answer,wrong_answer_1,wrong_answer_2,wrong_answer_3,fun_fact\r\n" +
-                $"{day:yyyy-MM-dd},Type the question here,The correct answer,A wrong answer,Another wrong answer,A third wrong answer,\"Optional: a fun fact shown under the answer, up to 180 characters\"\r\n" +
+                $"{day:yyyy-MM-dd},Type the question here,The correct answer,A wrong answer,Another wrong answer,A third wrong answer,\"Optional: a fun fact shown under the answer, up to 200 characters\"\r\n" +
                 $"{day.AddDays(1):yyyy-MM-dd},\"Questions with commas, like this one, go in quotes\",Correct,Wrong,Wrong too,Also wrong,\r\n";
             return File(System.Text.Encoding.UTF8.GetBytes(csv), "text/csv", "trivia-import-template.csv");
         }
@@ -822,7 +830,7 @@ namespace RevUpIQ.Admin.Controllers
             var day = DisplayTime.Today.AddDays(1);
             var csv =
                 "date,question,correct_answer,wrong_answer_1,wrong_answer_2,wrong_answer_3,fun_fact,image_url,photo_credit\r\n" +
-                $"{day:yyyy-MM-dd},Who is this driver?,The correct answer,A wrong answer,Another wrong answer,A third wrong answer,\"Optional: a fun fact shown under the answer, up to 180 characters\",https://drive.google.com/file/d/YOUR_FILE_ID/view?usp=sharing,Optional: Photo: Jane Smith / DirtOnDirt.com\r\n" +
+                $"{day:yyyy-MM-dd},Who is this driver?,The correct answer,A wrong answer,Another wrong answer,A third wrong answer,\"Optional: a fun fact shown under the answer, up to 200 characters\",https://drive.google.com/file/d/YOUR_FILE_ID/view?usp=sharing,Optional: Photo: Jane Smith / DirtOnDirt.com\r\n" +
                 $"{day.AddDays(1):yyyy-MM-dd},\"No image yet: this one stays unpublished until you add it\",Correct,Wrong,Wrong too,Also wrong,,,\r\n";
             return File(System.Text.Encoding.UTF8.GetBytes(csv), "text/csv", "photo-guess-import-template.csv");
         }
@@ -964,7 +972,7 @@ namespace RevUpIQ.Admin.Controllers
             var day = DisplayTime.Today.AddDays(1);
             var csv =
                 "date,word,category,fun_fact\r\n" +
-                $"{day:yyyy-MM-dd},TURBO,Car Component,\"Optional: a fun fact shown under the answer, up to 180 characters\"\r\n" +
+                $"{day:yyyy-MM-dd},TURBO,Car Component,\"Optional: a fun fact shown under the answer, up to 200 characters\"\r\n" +
                 $"{day.AddDays(1):yyyy-MM-dd},APEX,Racing Term,\r\n" +
                 $"{day.AddDays(2):yyyy-MM-dd},GRID,,\r\n";
             return File(System.Text.Encoding.UTF8.GetBytes(csv), "text/csv", "raceword-import-template.csv");

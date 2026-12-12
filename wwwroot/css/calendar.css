@@ -82,13 +82,6 @@
 }
 
 /* Daily games: hover a day to see its question, drag an upcoming day onto another */
-.calendar-move-hint {
-    font-size: 12px;
-    color: var(--white);
-    opacity: 0.75;
-    margin: 0 0 8px;
-}
-
 .calendar-move-status {
     font-size: 13px;
     font-weight: 600;
@@ -244,6 +237,110 @@
     box-shadow: inset 0 0 0 3px var(--yellow);
 }
 
+/* The first days of next month, under a divider below the month */
+.calendar-next-divider {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 8px;
+    color: #8fc1ff;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.calendar-next-divider::before,
+.calendar-next-divider::after {
+    content: "";
+    flex: 1;
+    border-top: 1px dashed rgba(143, 193, 255, 0.45);
+}
+
+/* line, month name, line, then the Open button at the end */
+.calendar-next-divider::before { order: 0; }
+.calendar-next-divider-name { order: 1; }
+.calendar-next-divider::after { order: 2; }
+
+.calendar-next-open {
+    order: 3;
+    padding: 4px 12px;
+    border: 1px solid rgba(143, 193, 255, 0.45);
+    border-radius: 999px;
+    background: rgba(69, 148, 254, 0.1);
+    color: #b8d6ff;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: none;
+    cursor: pointer;
+}
+
+.calendar-next-open:hover {
+    background: var(--secondary);
+    border-color: var(--secondary);
+    color: var(--white);
+}
+
+.calendar-week-label.calendar-next-label {
+    border-left-color: var(--secondary);
+    background: linear-gradient(90deg, rgba(28, 72, 140, 0.95), rgba(16, 40, 78, 0.95));
+}
+
+/* What the colors mean, above the calendar */
+.calendar-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    margin: 0 0 12px;
+    font-size: 12px;
+    color: #c9d6ea;
+}
+
+.calendar-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+}
+
+.calendar-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    display: inline-block;
+}
+
+.calendar-swatch-question { background: rgba(16, 185, 87, 0.3); box-shadow: inset 0 0 0 1px rgba(46, 204, 113, 0.8); }
+.calendar-swatch-empty { box-shadow: inset 0 0 0 1px rgba(255, 159, 16, 0.85); background: rgba(255, 159, 16, 0.1); }
+.calendar-swatch-today { box-shadow: inset 0 0 0 2px var(--yellow); }
+.calendar-swatch-past { background: rgba(16, 185, 87, 0.3); box-shadow: inset 0 0 0 1px rgba(46, 204, 113, 0.8); opacity: 0.4; }
+
+.calendar-legend-tip {
+    margin-left: auto;
+    opacity: 0.75;
+    cursor: help;
+}
+
+/* The spots after a short last week: an outline, so the row looks finished */
+.calendar-month-grid .calendar-day-empty {
+    border: 1px dashed rgba(143, 193, 255, 0.14);
+    border-radius: 8px;
+}
+
+/* A day that can be dragged lifts a little under the pointer */
+.calendar-month-grid .calendar-day {
+    transition: background-color 0.25s ease, transform 0.15s ease, filter 0.15s ease;
+}
+
+.calendar-month-grid .calendar-day[draggable="true"]:hover {
+    transform: translateY(-2px);
+    filter: brightness(1.1);
+}
+
 /* Narrow screens: the week label sits above its row */
 @media (max-width: 720px) {
     .calendar-month-grid {
@@ -286,4 +383,245 @@
 #calendar-tooltip.calendar-tooltip-rich {
     white-space: normal;
     border: 2px solid #ff9f1a;
+}
+
+/* ---- Daily games calendar tiles: dark tiles, the state as a tint and border ----
+   Green = has a question, amber dashed = an upcoming day with no question,
+   faded = already played, yellow = today, blue = selected. */
+.calendar-month-card .calendar-month-grid {
+    grid-template-columns: minmax(96px, 1fr) repeat(7, minmax(0, 1fr));
+}
+
+.calendar-month-card .calendar-month-grid .calendar-day {
+    min-height: 64px;
+    padding: 8px 4px;
+    gap: 2px;
+    border-radius: 10px;
+    background: #0e2240;
+    border: 1px solid rgba(143, 193, 255, 0.14);
+    color: var(--white);
+    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease, opacity 0.2s ease;
+}
+
+.calendar-month-card .calendar-week {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    opacity: 1;
+    color: #8fa6c6;
+}
+
+.calendar-month-card .calendar-number {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 800;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.calendar-month-card .calendar-day.calendar-has-question {
+    background: rgba(16, 185, 87, 0.16);
+    border-color: rgba(46, 204, 113, 0.55);
+}
+
+.calendar-month-card .calendar-day.calendar-has-question .calendar-week {
+    color: #8fe3b0;
+}
+
+/* Upcoming day without a question: easy to spot */
+.calendar-month-card .calendar-day.calendar-disabled {
+    background: rgba(255, 159, 16, 0.05) !important;
+    border: 1px dashed rgba(255, 159, 16, 0.6);
+    opacity: 1;
+}
+
+.calendar-month-card .calendar-empty-label {
+    font-size: 10px;
+    font-weight: 700;
+    color: #ffc163;
+}
+
+/* Already played: still clickable, but quiet */
+.calendar-month-card .calendar-day.calendar-past {
+    opacity: 0.45;
+}
+
+.calendar-month-card .calendar-day.calendar-past.calendar-disabled {
+    background: transparent !important;
+    border-color: rgba(143, 193, 255, 0.14);
+}
+
+.calendar-month-card .calendar-day.calendar-is-today {
+    border: 2px solid var(--yellow);
+    box-shadow: 0 0 0 3px rgba(255, 159, 16, 0.18);
+}
+
+.calendar-month-card .calendar-today {
+    align-self: center;
+    margin-top: 2px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--yellow);
+    color: #1b1200;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.calendar-month-card .calendar-day.selected {
+    background: rgba(69, 148, 254, 0.32) !important;
+    border-color: var(--secondary);
+    box-shadow: 0 0 0 2px rgba(69, 148, 254, 0.45);
+    opacity: 1;
+}
+
+.calendar-month-card .calendar-day.selected .calendar-week {
+    color: #cfe3ff;
+}
+
+.calendar-month-card .calendar-month-grid .calendar-day[draggable="true"]:hover {
+    transform: translateY(-2px);
+    filter: none;
+    background: rgba(16, 185, 87, 0.26);
+    border-color: rgba(46, 204, 113, 0.9);
+}
+
+.calendar-month-card .calendar-no-image {
+    align-self: center;
+    padding: 1px 6px;
+    margin-top: 2px;
+}
+
+/* Week labels: a thin accent and quiet text instead of a heavy block */
+.calendar-month-card .calendar-week-label {
+    background: rgba(255, 255, 255, 0.03);
+    border-left: 3px solid #ff8a00;
+    border-radius: 8px;
+    padding: 6px 12px;
+}
+
+.calendar-month-card .calendar-week-name {
+    font-size: 13px;
+    font-style: normal;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+}
+
+.calendar-month-card .calendar-week-range {
+    color: #8fa6c6;
+    opacity: 1;
+}
+
+.calendar-month-card .calendar-week-label.calendar-next-label {
+    background: rgba(69, 148, 254, 0.08);
+    border-left-color: var(--secondary);
+}
+
+/* Narrow screens keep their layout: the week label above its row */
+@media (max-width: 720px) {
+    .calendar-month-card .calendar-month-grid {
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+
+    .calendar-month-card .calendar-number {
+        font-size: 17px;
+    }
+}
+
+/* Month switcher: arrows and month picker joined into one control */
+.calendar-month-card .calendar-month-header {
+    margin-bottom: 14px;
+}
+
+.calendar-month-card .calendar-month-nav {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 0;
+    height: 38px;
+    border: 1px solid rgba(143, 193, 255, 0.3);
+    border-radius: 10px;
+    background: #0b1a33;
+    overflow: hidden;
+}
+
+.calendar-month-card .calendar-nav-button {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #cfe3ff;
+    cursor: pointer;
+}
+
+.calendar-month-card .calendar-nav-button svg {
+    width: 18px;
+    height: 18px;
+    pointer-events: none;
+}
+
+.calendar-month-card .calendar-nav-button:hover {
+    background: rgba(69, 148, 254, 0.2);
+    color: var(--white);
+}
+
+.calendar-month-card .calendar-month-select {
+    height: 100%;
+    min-width: 176px;
+    padding: 0 34px 0 14px;
+    border: 0;
+    border-left: 1px solid rgba(143, 193, 255, 0.2);
+    border-right: 1px solid rgba(143, 193, 255, 0.2);
+    border-radius: 0;
+    appearance: none;
+    -webkit-appearance: none;
+    background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='%238fa6c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center / 15px;
+    color: var(--white);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.calendar-month-card .calendar-month-select:hover {
+    background-color: rgba(69, 148, 254, 0.12);
+}
+
+.calendar-month-card .calendar-month-select option {
+    background: #0b1a33;
+    color: var(--white);
+}
+
+.calendar-month-card .calendar-legend-tip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.calendar-month-card .calendar-legend-tip svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+}
+
+/* Weekday names over the Monday-to-Sunday columns */
+.calendar-month-card .calendar-weekday-head {
+    text-align: center;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #8fa6c6;
+    padding-bottom: 2px;
+}
+
+@media (max-width: 720px) {
+    .calendar-month-card .calendar-weekday-corner {
+        display: none;
+    }
 }

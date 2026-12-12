@@ -69,6 +69,7 @@
 @if (!Model.IsPass)
 {
 <script>
+    document.addEventListener("DOMContentLoaded", function () {
     fetch('/MiniGames/DailyGameFilter?id=@Model.Id')
         .then(r => {
             console.log("Controller response:", r.status, r.statusText);
@@ -76,11 +77,9 @@
         })
         .then(html => {
             document.getElementById("daily-game-filter-container").innerHTML = html;
-            // Search Games links here with ?mode=Trivia&date=2026-12-10 to open that day
-            const params = new URLSearchParams(location.search);
-            if (params.get("mode") && params.get("date") && window.DailyGames)
-                window.DailyGames.open(params.get("mode"), params.get("date"));
+            window.initializeDailyGames();
         });
+    });
 </script>
 }
 

@@ -186,10 +186,8 @@ namespace RevUpIQ.Admin.Controllers
             return RedirectToAction(nameof(Index), new { category = KnownCategory(category) });
         }
 
-        // Saves the order of the questions on the page (drag & drop and the arrow buttons).
-        // With a category chosen, only its questions are on the page: they trade the places
-        // they already hold, so the other categories keep theirs. sort_order is rewritten as
-        // 10, 20, 30… for the whole list so it never has ties.
+        // Saves the question order. When filtered by category, only those questions
+        // swap places. sort_order is rewritten as 10, 20, 30...
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Reorder([FromBody] ReorderFaqsRequest request)

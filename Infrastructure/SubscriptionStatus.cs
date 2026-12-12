@@ -12,16 +12,11 @@ public enum SubscriptionState
     BillingIssue
 }
 
-// The one place the admin decides a subscription's status.
+// Works out a subscription's status.
 //
-// Access ends at ends_at. Rows the server has verified with Google Play or the App
-// Store have verified_at set, and then ends_at, auto_renew_enabled, billing_issue and
-// trial_ends_at are the store's answer (see docs/store_verified_subscriptions.md in
-// the app repo). Unverified rows only have the app's estimate: ends_at (or, before
-// that migration, subscribed_at) + 30/365 days. For those an Apple purchase is a trial
-// when its signed transaction says FREE_TRIAL, and a Google annual plan in its first
-// 3 days is shown as Trial, because the app offers a 3-day trial on annual plans but
-// Google tokens don't say whether a purchase used it.
+// Rows with verified_at come from the store. Others are estimates: start date
+// + 30/365 days. Unverified Google annual plans show as Trial for the first
+// 3 days because the token doesn't say whether a trial was used.
 public static class SubscriptionStatus
 {
     public const int TrialDays = 3;

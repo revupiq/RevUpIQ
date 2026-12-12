@@ -3,12 +3,9 @@ using System.Text.Json;
 
 namespace RevUpIQ.Admin.Infrastructure;
 
-// What the admin can read from user_divisions.purchase_token, for display only.
-//
-// Google Play tokens are short opaque strings (24 lowercase letters, a dot, then more).
-// Apple tokens are StoreKit 2 signed transactions (a JWS starting "eyJ") whose payload
-// says the environment, the offer used and the period end. The signature is NOT
-// checked here, since the app writes the token itself; trust only server-verified fields.
+// Reads user_divisions.purchase_token for display only.
+// Apple tokens are JWS, Google tokens are opaque.
+// The signature is NOT checked here; trust only server-verified fields.
 public sealed record StoreReceipt(
     string Store,              // "Apple", "Google" or "Unknown"
     string? Environment,       // Apple only: "Production", "Sandbox" or "Xcode"

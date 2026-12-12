@@ -9,10 +9,8 @@ using static Supabase.Postgrest.Constants;
 
 namespace RevUpIQ.Admin.Controllers
 {
-    // Racing Memories & Stories moderation: reported and hidden comments, hiding,
-    // restoring and deleting them, the blocked-words list and the section's "Presented
-    // by" sponsor. Players report comments in the app; three reports hide one until it's
-    // reviewed here.
+    // Moderation of Racing Memories & Stories: comments, blocked words, sponsor.
+    // Three reports hide a comment until it's reviewed here.
     [Authorize]
     public class CommentsController : Controller
     {

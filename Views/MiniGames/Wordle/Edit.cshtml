@@ -1,4 +1,5 @@
-﻿@using RevUpIQ.Admin.Models.MiniGames
+@await Html.PartialAsync("~/Views/MiniGames/_CalendarReturn.cshtml")
+@using RevUpIQ.Admin.Models.MiniGames
 @{
     var game = ViewData["GameData"] as RaceWordDailyDto;
     var currentWord = (game?.TargetWord ?? "").ToUpper().Trim();
@@ -130,7 +131,7 @@ fetch(form.action,{method:"POST",body:formData})
 if(!res.ok){alert("Error saving RaceWord.");return;}
 const data=await res.json().catch(()=>null);
 if(data&&data.addedToDictionary){alert('"'+word+'" was not found in the dictionary, so it was added to the custom dictionary. Players will be able to guess it.');}
-window.history.back();
+window.location.assign(window.MiniGameReturnUrl);
 })
 .catch(()=>alert("Error saving RaceWord."));
 });

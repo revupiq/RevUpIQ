@@ -1,4 +1,7 @@
-document.addEventListener("DOMContentLoaded", function () {
+window.initializeDailyGames = function () {
+    const container = document.getElementById("daily-game-filter-container");
+    if (!document.getElementById("model-Id") || container?.dataset.initialized) return;
+    if (container) container.dataset.initialized = "true";
     let selectedMode = document.querySelector(".filter-mode.selected")?.dataset.mode
         || document.getElementById("model-Mode")?.textContent
         || "";
@@ -42,6 +45,12 @@ document.addEventListener("DOMContentLoaded", function () {
         const divisionId = getDivisionId();
         if (!selectedMode || !divisionId) return;
 
+        const viewUrl = new URL(window.location.href);
+        viewUrl.searchParams.set("mode", selectedMode);
+        viewUrl.searchParams.set("date", selectedDate);
+        viewUrl.searchParams.set("month", `${cursor.y}-${String(cursor.m).padStart(2, "0")}`);
+        window.history.replaceState(null, "", viewUrl.pathname + viewUrl.search);
+
         const loading = document.getElementById("calendarLoading");
         const host = document.getElementById("calendarHost");
 
@@ -71,19 +80,21 @@ document.addEventListener("DOMContentLoaded", function () {
 
     // Opens a game and day, e.g. from a Search Games result
     window.DailyGames = {
-        open(mode, date) {
+        open(mode, date, month, scrollY) {
             const btn = document.querySelector(`.filter-mode[data-mode='${mode}']`);
             if (!btn || !parseYM(date)) return;
             document.querySelectorAll(".filter-mode").forEach(b => b.classList.remove("selected"));
             btn.classList.add("selected");
             selectedMode = mode;
             selectedDate = date;
-            cursor = parseYM(date);
+            cursor = parseYM(month + "-01") || parseYM(date);
             updateCalendarModeText();
-            loadMiniGameSetting();
-            loadCalendar().then(() =>
-                document.getElementById("calendarHost")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-            loadMiniGame();
+            return Promise.all([loadMiniGameSetting(), loadCalendar(), loadMiniGame()]).then(() => {
+                if (scrollY !== null && scrollY !== undefined && Number.isFinite(Number(scrollY)))
+                    window.scrollTo(0, Math.max(0, Number(scrollY)));
+                else
+                    document.getElementById("calendarHost")?.scrollIntoView({ behavior: "smooth", block: "start" });
+            });
         }
     };
 
@@ -235,9 +246,9 @@ document.addEventListener("DOMContentLoaded", function () {
                     showMoveStatus(body.error || "Could not move the question.", true);
                     return;
                 }
+                // Stays on the month being viewed: the day dropped on is in it,
+                // or in next month's days at the bottom
                 selectedDate = to;
-                const ym = parseYM(to);
-                if (ym) cursor = ym;
                 const changed = body.moved || 0;
                 return loadCalendar().then(() => {
                     showMoveStatus(`Moved to ${niceDate(to)}. ${changed} question${changed === 1 ? "" : "s"} changed date.`, false);
@@ -251,7 +262,7 @@ document.addEventListener("DOMContentLoaded", function () {
     function loadMiniGameSetting() {
         if (!selectedMode) return;
 
-        fetch(`/MiniGames/MiniGameSetting?mode=${encodeURIComponent(selectedMode)}`)
+        return fetch(`/MiniGames/MiniGameSetting?mode=${encodeURIComponent(selectedMode)}`)
             .then(r => r.text())
             .then(html => {
                 const host = document.getElementById("miniGameSettingHost");
@@ -263,7 +274,7 @@ document.addEventListener("DOMContentLoaded", function () {
         const divisionId = getDivisionId();
         if (!selectedMode || !selectedDate || !divisionId) return;
 
-        fetch("/MiniGames/SetGameMode", {
+        return fetch("/MiniGames/SetGameMode", {
             method: "POST",
             headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
             body: new URLSearchParams({
@@ -289,7 +300,8 @@ document.addEventListener("DOMContentLoaded", function () {
             return;
         }
 
-        if (e.target.id === "next-month") {
+        // The arrow, or "Open January ›" on the next month's divider
+        if (e.target.id === "next-month" || e.target.closest(".calendar-next-open")) {
             shiftCursor(1);
             selectedDate = "";
             loadCalendar();
@@ -315,10 +327,12 @@ document.addEventListener("DOMContentLoaded", function () {
             document.querySelectorAll(".filter-date").forEach(d => d.classList.remove("selected"));
             day.classList.add("selected");
 
+            // The month stays as it is, also for a day in next month's row
             selectedDate = day.dataset.date;
 
-            const ym = parseYM(selectedDate);
-            if (ym) cursor = ym;
+            const viewUrl = new URL(window.location.href);
+            viewUrl.searchParams.set("date", selectedDate);
+            window.history.replaceState(null, "", viewUrl.pathname + viewUrl.search);
 
             loadMiniGame();
             return;
@@ -332,6 +346,27 @@ document.addEventListener("DOMContentLoaded", function () {
             loadMiniGame();
             return;
         }
+    });
+
+    // Carry the exact calendar view through the full-page question editor.
+    document.addEventListener("submit", function (e) {
+        const form = e.target;
+        if (!form.matches("form[action='/MiniGames/CreateMiniGame'], form[action='/MiniGames/EditMiniGame']")) return;
+        const url = new URL(window.location.href);
+        // The displayed question can still belong to the previous day or game
+        // while a new calendar selection is loading.
+        url.searchParams.set("mode", form.elements.namedItem("Mode").value);
+        url.searchParams.set("date", form.elements.namedItem("Date").value);
+        url.searchParams.set("month", `${cursor.y}-${String(cursor.m).padStart(2, "0")}`);
+        url.searchParams.set("scrollY", String(window.scrollY));
+        let input = form.querySelector("input[name='returnUrl']");
+        if (!input) {
+            input = document.createElement("input");
+            input.type = "hidden";
+            input.name = "returnUrl";
+            form.appendChild(input);
+        }
+        input.value = url.pathname + url.search;
     });
 
     // ---- Answer order on the question card: drag to fix it, or back to random ----
@@ -416,7 +451,21 @@ document.addEventListener("DOMContentLoaded", function () {
         if (list) saveAnswerOrder(list, "");
     });
 
+    // Restore before starting requests, so a default-day response cannot
+    // arrive later and overwrite the returned calendar and question.
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("mode") && params.get("date")) {
+        return window.DailyGames.open(params.get("mode"), params.get("date"), params.get("month"), params.get("scrollY"));
+    }
+    if (params.get("mode") && document.querySelector(`.filter-mode[data-mode='${params.get("mode")}']`)) {
+        selectedMode = params.get("mode");
+        selectedDate = "";
+        cursor = parseYM(params.get("month") + "-01") || cursor;
+    }
+    document.querySelector(`.filter-mode[data-mode='${selectedMode}']`)?.classList.add("selected");
     loadCalendar();
     loadMiniGameSetting();
     loadMiniGame();
-});
+};
+
+document.addEventListener("DOMContentLoaded", window.initializeDailyGames);

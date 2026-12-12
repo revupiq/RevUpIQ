@@ -1,5 +1,5 @@
 @* Dashboard cards; each shows only for accounts that can open its section (AdminAccess) *@
-@if (User.CanAccess("leaderboard") || User.CanAccess("users") || User.CanAccess("leagues") || User.CanAccess("support"))
+@if (User.CanAccess("leaderboard") || User.CanAccess("users") || User.CanAccess("analytics") || User.CanAccess("leagues") || User.CanAccess("support"))
 {
 <h1 style="text-align:center; margin-top:20px;">Users</h1>
 
@@ -34,6 +34,19 @@
         text-decoration:none;
    ">
         Users List
+    </a>
+    }
+
+    @if (User.CanAccess("analytics"))
+    {
+    <a asp-controller="Analytics" asp-action="Index" class="admin-card-small" style="
+        width:300px;
+        display:flex;
+        justify-content:center;
+        align-items:center;
+        text-decoration:none;
+   ">
+        Analytics
     </a>
     }
 

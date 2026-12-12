@@ -2,13 +2,11 @@ using System.Security.Claims;
 
 namespace RevUpIQ.Admin.Infrastructure
 {
-    // Who can open which part of the panel.
+    // Section access for admin accounts.
     //
-    // The built-in "admin" login is the owner: every section, plus the Admin Users page
-    // where the owner creates other accounts (public.admin_users) and picks the sections
-    // each one may open. An account's sections are claims in its sign-in cookie; the
-    // cookie is re-checked against the table every minute (see AdminSignIn), so turning
-    // an account off or changing its sections takes effect without it signing out.
+    // The built-in "admin" login is the owner and sees everything. Other accounts
+    // (public.admin_users) have their sections as cookie claims, re-checked every
+    // minute (see AdminSignIn).
     public static class AdminAccess
     {
         public const string AdminUserIdClaim = "admin_user_id";
@@ -23,6 +21,7 @@ namespace RevUpIQ.Admin.Infrastructure
             new("divisions", "Divisions & daily games", "Divisions, their daily Trivia, Photo Guess and RaceWord games, and imports", new[] { "Divisions", "MiniGames" }),
             new("leaderboard", "Leaderboard", "Daily, weekly and monthly standings", new[] { "Leaderboard" }),
             new("users", "Users", "Player accounts: profiles, subscriptions, bans, demo accounts, deletion", new[] { "Users" }),
+            new("analytics", "Analytics", "Daily participation: players per division and game", new[] { "Analytics" }),
             new("leagues", "Leagues", "Player leagues", new[] { "Leagues" }),
             new("support", "Support", "Support tickets, categories and the support notice", new[] { "Support" }),
             new("sponsor_bar", "Sponsor Bar", "The sponsor bar in the app", new[] { "SponsorBar" }),

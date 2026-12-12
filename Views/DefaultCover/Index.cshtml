@@ -1,6 +1,12 @@
+@using RevUpIQ.Admin.Controllers
 @{
     ViewData["Title"] = "App Settings";
     var currentUrl = ViewBag.CurrentUrl as string;
+    var postText = ViewBag.PostText as string ?? DefaultCoverController.DefaultPost;
+    var postOptions = new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Default };
+    var postExamples = System.Text.Json.JsonSerializer.Serialize(
+        DefaultCoverController.PostPlaceholders.ToDictionary(p => p.Name, p => p.Example), postOptions);
+    var defaultPostJson = System.Text.Json.JsonSerializer.Serialize(DefaultCoverController.DefaultPost, postOptions);
 }
 
 <link rel="stylesheet" href="~/css/how-to-play.css" />
@@ -68,6 +74,40 @@
             </div>
         </div>
     </div>
+
+    <h3 class="cover-section-title post-title">Daily Score Post</h3>
+
+    <p class="cover-hint">
+        Goes with the image when a player shares their daily score from a division&rsquo;s lobby.
+        Changes show up the next time someone taps Share.
+    </p>
+
+    <div class="how-to-play-box">
+        <div class="how-to-play-form">
+            <div class="how-to-play-field">
+                <label class="how-to-play-label" for="postText">Post text</label>
+                <div class="post-chips">
+                    @foreach (var (name, _) in DefaultCoverController.PostPlaceholders)
+                    {
+                        <button type="button" class="post-chip" data-name="@name" title="Add at the cursor">{@name}</button>
+                    }
+                </div>
+                <textarea id="postText" class="post-text" rows="10" maxlength="@DefaultCoverController.MaxPostLength">@postText</textarea>
+                <span class="cover-file-info">The words in braces are filled in for each player. <span id="postCount"></span></span>
+            </div>
+
+            <div class="how-to-play-field">
+                <span class="how-to-play-label">Preview</span>
+                <div id="postPreview" class="post-preview"></div>
+            </div>
+
+            <div class="cover-footer">
+                <span id="postStatus" class="cover-status" role="status"></span>
+                <button type="button" id="postReset" class="how-to-play-save">Use original text</button>
+                <button type="button" id="postSave" class="how-to-play-save">Save text</button>
+            </div>
+        </div>
+    </div>
 </div>
 
 <!-- Full-screen crop editor -->
@@ -94,6 +134,38 @@
 
 <style>
     .cover-section-title { margin: 0 0 6px 0; font-size: 1.15rem; }
+
+    .post-title { margin-top: 34px; }
+
+    .post-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .post-chip {
+        padding: 5px 11px;
+        border-radius: 999px;
+        border: 1px solid var(--mid-dark-blue);
+        background: var(--dark-blue);
+        color: var(--white);
+        font-size: 13px;
+        cursor: pointer;
+    }
+
+    .post-chip:hover { border-color: var(--yellow); }
+
+    .post-text,
+    .post-preview {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 14px;
+        border: 1px solid var(--mid-dark-blue);
+        border-radius: 12px;
+        background: var(--background);
+        color: var(--white);
+        font: inherit;
+        line-height: 1.5;
+    }
+
+    .post-text { resize: vertical; }
+    .post-preview { white-space: pre-wrap; overflow-wrap: anywhere; }
 
     .cover-hint { opacity: .8; margin: 0 0 14px 0; }
 
@@ -439,5 +511,65 @@
             }
         });
     }
+})();
+</script>
+
+<script>
+(function () {
+    const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+    const text = document.getElementById('postText');
+    const preview = document.getElementById('postPreview');
+    const count = document.getElementById('postCount');
+    const status = document.getElementById('postStatus');
+    const save = document.getElementById('postSave');
+    const examples = @Html.Raw(postExamples);
+    const original = @Html.Raw(defaultPostJson);
+
+    function update() {
+        preview.textContent = text.value.replace(/\{(\w+)\}/g, (all, name) => examples[name.toLowerCase()] ?? all);
+        count.textContent = text.value.length + ' / ' + text.maxLength;
+    }
+
+    function setStatus(message, cls) {
+        status.textContent = message;
+        status.className = 'cover-status' + (cls ? ' ' + cls : '');
+    }
+
+    text.addEventListener('input', () => { setStatus('', ''); update(); });
+
+    document.querySelectorAll('.post-chip').forEach(chip => chip.addEventListener('click', () => {
+        text.setRangeText('{' + chip.dataset.name + '}', text.selectionStart, text.selectionEnd, 'end');
+        text.focus();
+        setStatus('', '');
+        update();
+    }));
+
+    document.getElementById('postReset').addEventListener('click', () => {
+        text.value = original;
+        setStatus('Original text restored. Save to use it.', '');
+        update();
+    });
+
+    save.addEventListener('click', async () => {
+        save.disabled = true;
+        setStatus('Saving…', '');
+        try {
+            const res = await fetch('@Url.Action("SavePost", "DefaultCover")', {
+                method: 'POST',
+                headers: { 'RequestVerificationToken': token },
+                body: new URLSearchParams({ text: text.value })
+            });
+            const data = res.ok ? null : await res.json().catch(() => null);
+            if (!res.ok) throw new Error((data && data.error) || 'Could not save the text.');
+            if (!text.value.trim()) { text.value = original; update(); }
+            setStatus('Saved ✓', 'ok');
+        } catch (err) {
+            setStatus(err.message, 'err');
+        } finally {
+            save.disabled = false;
+        }
+    });
+
+    update();
 })();
 </script>

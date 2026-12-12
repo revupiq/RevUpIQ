@@ -1,20 +1,69 @@
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RevUpIQ.Admin.Infrastructure;
 
 namespace RevUpIQ.Admin.Controllers
 {
-    // Manages the default profile cover photo used when a user has not set their own
+    // App Settings: the default profile cover photo and the daily score post text
     [Authorize]
     public class DefaultCoverController : Controller
     {
         private const long MaxBytes = 5 * 1024 * 1024;
+        public const int MaxPostLength = 1000;
+
+        // Filled in by the app (lib/features/share/daily_score.dart), with examples for the preview
+        public static readonly (string Name, string Example)[] PostPlaceholders =
+        {
+            ("division", "Dirt Late Models"),
+            ("score", "48.758"),
+            ("rank", "#30"),
+            ("streak", "4 Days"),
+            ("username", "ClintD_97"),
+            ("date", "Sunday, December 6")
+        };
+
+        // Same text as the app's built-in one
+        public const string DefaultPost =
+            "🏁 Think you know dirt racing better than me?\n" +
+            "I just put my racing knowledge to the test on Rev Up IQ!\n" +
+            "🏆 Division: {division}\n" +
+            "🎯 Daily Score: {score}\n" +
+            "🏁 Overall Rank: {rank}\n" +
+            "🔥 Daily Streak: {streak}\n" +
+            "Find me on Rev Up IQ: {username}\n" +
+            "Start Your FREE Trial at https://RevUpIQ.app\n" +
+            "#RevUpIQ #TestYourRacingIQ #DirtRacing";
 
         [HttpGet]
         public async Task<IActionResult> Index()
         {
             ViewBag.CurrentUrl = await AppSettingsClient.GetAsync(AppSettingsClient.DefaultCoverKey);
+            ViewBag.PostText = await AppSettingsClient.GetAsync(AppSettingsClient.DailyScorePostKey);
             return View();
+        }
+
+        // An empty text goes back to the app's built-in one
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SavePost(string? text)
+        {
+            text = text?.Replace("\r\n", "\n").Trim();
+
+            if (text?.Length > MaxPostLength)
+                return BadRequest(new { error = $"The text must be {MaxPostLength} characters or fewer." });
+
+            var unknown = Regex.Matches(text ?? "", @"\{(\w+)\}")
+                .Select(m => m.Groups[1].Value)
+                .FirstOrDefault(n => !PostPlaceholders.Any(p => p.Name.Equals(n, StringComparison.OrdinalIgnoreCase)));
+            if (unknown != null)
+                return BadRequest(new { error = $"{{{unknown}}} isn't a detail the app can fill in." });
+
+            var value = string.IsNullOrEmpty(text) || text == DefaultPost ? null : text;
+            if (!await AppSettingsClient.SetAsync(AppSettingsClient.DailyScorePostKey, value))
+                return StatusCode(500, new { error = "Could not save the text. Try again in a minute." });
+
+            return Ok();
         }
 
         [HttpPost]

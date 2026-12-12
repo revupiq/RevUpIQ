@@ -29,7 +29,7 @@ namespace RevUpIQ.Admin.Infrastructure
             new("suggestions", "User Suggestions", "Questions and words players suggest", new[] { "UsersSuggestion" }),
             new("sponsor_requests", "Sponsors Requests", "Business inquiries from the app", new[] { "SponsorsRequests" }),
             new("how_to_play", "How To Play", "How-to-play videos", new[] { "GameHowToVideos" }),
-            new("app_settings", "App Settings", "Default cover and app settings", new[] { "DefaultCover" }),
+            new("app_settings", "App Settings", "Default cover and the daily score post text", new[] { "DefaultCover" }),
             new("faqs", "FAQs", "The app's FAQ page", new[] { "Faqs" }),
             new("push", "Push Notifications", "The daily reminder texts", new[] { "PushMessages" }),
             new("comments", "Racing Memories", "Players' comments under the Fun Fact: reports, hiding, blocked words, sponsor", new[] { "Comments" }),

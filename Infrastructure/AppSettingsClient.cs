@@ -6,6 +6,7 @@ namespace RevUpIQ.Admin.Infrastructure
     public static class AppSettingsClient
     {
         public const string DefaultCoverKey = "default_cover_photo_url";
+        public const string DailyScorePostKey = "daily_score_share_text";
 
         private static HttpClient Create()
         {

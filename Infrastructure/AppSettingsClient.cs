@@ -8,6 +8,11 @@ namespace RevUpIQ.Admin.Infrastructure
         public const string DefaultCoverKey = "default_cover_photo_url";
         public const string DailyScorePostKey = "daily_score_share_text";
 
+        // Force update: phone apps below these versions must update (read by lib/services/update_gate.dart)
+        public const string MinIosVersionKey = "min_app_version_ios";
+        public const string MinAndroidVersionKey = "min_app_version_android";
+        public const string UpdateMessageKey = "update_message";
+
         private static HttpClient Create()
         {
             var http = new HttpClient { BaseAddress = new Uri(ApiClientFactory.BaseUrl.TrimEnd('/') + "/") };

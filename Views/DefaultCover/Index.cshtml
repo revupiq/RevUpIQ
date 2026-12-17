@@ -6,6 +6,9 @@
     var postOptions = new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Default };
     var postExamples = System.Text.Json.JsonSerializer.Serialize(
         DefaultCoverController.PostPlaceholders.ToDictionary(p => p.Name, p => p.Example), postOptions);
+    var minIos = ViewBag.MinIos as string;
+    var minAndroid = ViewBag.MinAndroid as string;
+    var updateMessage = ViewBag.UpdateMessage as string ?? DefaultCoverController.DefaultUpdateMessage;
     var defaultPostJson = System.Text.Json.JsonSerializer.Serialize(DefaultCoverController.DefaultPost, postOptions);
 }
 
@@ -108,6 +111,41 @@
             </div>
         </div>
     </div>
+
+    <h3 class="cover-section-title post-title">Force Update</h3>
+
+    <p class="cover-hint">
+        Players on an older version of the phone app see a full-screen &ldquo;Update required&rdquo; message
+        with an Update button, and can&rsquo;t play until they update. Leave a version empty to turn it off.
+        Only set a version once it is <strong>live in that store</strong>, or players won&rsquo;t be able to get it.
+        Works on app versions released after 1.2.11.
+    </p>
+
+    <div class="how-to-play-box">
+        <div class="how-to-play-form">
+            <div class="update-versions">
+                <div class="how-to-play-field">
+                    <label class="how-to-play-label" for="minIos">Minimum iPhone version</label>
+                    <input id="minIos" class="update-input" placeholder="Off (for example 1.2.12)" value="@minIos" inputmode="decimal" autocomplete="off" />
+                </div>
+                <div class="how-to-play-field">
+                    <label class="how-to-play-label" for="minAndroid">Minimum Android version</label>
+                    <input id="minAndroid" class="update-input" placeholder="Off (for example 1.2.12)" value="@minAndroid" inputmode="decimal" autocomplete="off" />
+                </div>
+            </div>
+
+            <div class="how-to-play-field">
+                <label class="how-to-play-label" for="updateMessage">Message</label>
+                <textarea id="updateMessage" class="post-text" rows="3" maxlength="@DefaultCoverController.MaxUpdateMessageLength">@updateMessage</textarea>
+            </div>
+
+            <div class="cover-footer">
+                <span id="updateStatus" class="cover-status" role="status"></span>
+                <button type="button" id="updateOff" class="how-to-play-save">Turn off</button>
+                <button type="button" id="updateSave" class="how-to-play-save">Save</button>
+            </div>
+        </div>
+    </div>
 </div>
 
 <!-- Full-screen crop editor -->
@@ -136,6 +174,19 @@
     .cover-section-title { margin: 0 0 6px 0; font-size: 1.15rem; }
 
     .post-title { margin-top: 34px; }
+
+    .update-versions { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+
+    .update-input {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 12px 14px;
+        border: 1px solid var(--mid-dark-blue);
+        border-radius: 12px;
+        background: var(--background);
+        color: var(--white);
+        font: inherit;
+    }
 
     .post-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 
@@ -571,5 +622,63 @@
     });
 
     update();
+})();
+</script>
+
+<script>
+(function () {
+    const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+    const ios = document.getElementById('minIos');
+    const android = document.getElementById('minAndroid');
+    const message = document.getElementById('updateMessage');
+    const status = document.getElementById('updateStatus');
+    const save = document.getElementById('updateSave');
+    const off = document.getElementById('updateOff');
+    const VERSION = /^\d{1,4}(\.\d{1,4}){0,3}$/;
+
+    function setStatus(text, cls) {
+        status.textContent = text;
+        status.className = 'cover-status' + (cls ? ' ' + cls : '');
+    }
+
+    [ios, android, message].forEach(el => el.addEventListener('input', () => setStatus('', '')));
+
+    async function send(iosValue, androidValue) {
+        save.disabled = off.disabled = true;
+        setStatus('Saving…', '');
+        try {
+            const res = await fetch('@Url.Action("SaveUpdate", "DefaultCover")', {
+                method: 'POST',
+                headers: { 'RequestVerificationToken': token },
+                body: new URLSearchParams({ ios: iosValue, android: androidValue, message: message.value })
+            });
+            const data = res.ok ? null : await res.json().catch(() => null);
+            if (!res.ok) throw new Error((data && data.error) || 'Could not save.');
+            ios.value = iosValue;
+            android.value = androidValue;
+            setStatus('Saved ✓', 'ok');
+        } catch (err) {
+            setStatus(err.message, 'err');
+        } finally {
+            save.disabled = off.disabled = false;
+        }
+    }
+
+    save.addEventListener('click', () => {
+        const i = ios.value.trim(), a = android.value.trim();
+        for (const [name, v] of [['iPhone', i], ['Android', a]]) {
+            if (v && !VERSION.test(v)) { setStatus('The ' + name + ' version must look like 1.2.12.', 'err'); return; }
+        }
+        const lines = [];
+        if (i) lines.push('iPhone players below ' + i);
+        if (a) lines.push('Android players below ' + a);
+        if (lines.length && !confirm(lines.join('\n') + '\n\nwill have to update before they can play. Is that version live in the store?')) return;
+        send(i, a);
+    });
+
+    off.addEventListener('click', () => {
+        if (!confirm('Turn off force update for iPhone and Android?')) return;
+        send('', '');
+    });
 })();
 </script>

@@ -5,7 +5,7 @@ using RevUpIQ.Admin.Infrastructure;
 
 namespace RevUpIQ.Admin.Controllers
 {
-    // App Settings: the default profile cover photo and the daily score post text
+    // App Settings: the default profile cover photo, the daily score post text and force update
     [Authorize]
     public class DefaultCoverController : Controller
     {
@@ -40,6 +40,9 @@ namespace RevUpIQ.Admin.Controllers
         {
             ViewBag.CurrentUrl = await AppSettingsClient.GetAsync(AppSettingsClient.DefaultCoverKey);
             ViewBag.PostText = await AppSettingsClient.GetAsync(AppSettingsClient.DailyScorePostKey);
+            ViewBag.MinIos = await AppSettingsClient.GetAsync(AppSettingsClient.MinIosVersionKey);
+            ViewBag.MinAndroid = await AppSettingsClient.GetAsync(AppSettingsClient.MinAndroidVersionKey);
+            ViewBag.UpdateMessage = await AppSettingsClient.GetAsync(AppSettingsClient.UpdateMessageKey);
             return View();
         }
 
@@ -62,6 +65,43 @@ namespace RevUpIQ.Admin.Controllers
             var value = string.IsNullOrEmpty(text) || text == DefaultPost ? null : text;
             if (!await AppSettingsClient.SetAsync(AppSettingsClient.DailyScorePostKey, value))
                 return StatusCode(500, new { error = "Could not save the text. Try again in a minute." });
+
+            return Ok();
+        }
+
+        public const int MaxUpdateMessageLength = 200;
+
+        // Same text the app shows when no message is set
+        public const string DefaultUpdateMessage =
+            "A new version of Rev Up IQ is available. Please update to keep playing.";
+
+        // Phone apps older than these versions show "Update required" and can't be used.
+        // An empty version turns the check off for that platform.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SaveUpdate(string? ios, string? android, string? message)
+        {
+            ios = ios?.Trim();
+            android = android?.Trim();
+            message = message?.Replace("\r\n", "\n").Trim();
+
+            foreach (var (name, version) in new[] { ("iPhone", ios), ("Android", android) })
+            {
+                if (!string.IsNullOrEmpty(version) && !Regex.IsMatch(version, @"^\d{1,4}(\.\d{1,4}){0,3}$"))
+                    return BadRequest(new { error = $"The {name} version must look like 1.2.12." });
+            }
+
+            if (message?.Length > MaxUpdateMessageLength)
+                return BadRequest(new { error = $"The message must be {MaxUpdateMessageLength} characters or fewer." });
+
+            var saved =
+                await AppSettingsClient.SetAsync(AppSettingsClient.MinIosVersionKey, string.IsNullOrEmpty(ios) ? null : ios)
+                && await AppSettingsClient.SetAsync(AppSettingsClient.MinAndroidVersionKey, string.IsNullOrEmpty(android) ? null : android)
+                && await AppSettingsClient.SetAsync(AppSettingsClient.UpdateMessageKey,
+                    string.IsNullOrEmpty(message) || message == DefaultUpdateMessage ? null : message);
+
+            if (!saved)
+                return StatusCode(500, new { error = "Could not save. Try again in a minute." });
 
             return Ok();
         }

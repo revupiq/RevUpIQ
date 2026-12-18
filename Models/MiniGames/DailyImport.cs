@@ -21,6 +21,12 @@ namespace RevUpIQ.Admin.Models.MiniGames
         public string? Source { get; set; }           // file name or "Google Sheet"
         public string? Error { get; set; }            // the file couldn't be read at all
         public int? Imported { get; set; }            // set after Import
+
+        // The "Generate with AI" panel (Trivia and RaceWord)
+        public bool AiConfigured { get; set; }
+        public string? AiTopic { get; set; }
+        public int AiCount { get; set; } = 7;
+        public string? AiStart { get; set; }          // yyyy-MM-dd; empty days from here get filled
     }
 
     public class DailyImportViewModel<TRow> : DailyImportViewModel where TRow : DailyImportRow

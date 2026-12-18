@@ -63,45 +63,7 @@
             </form>
         </section>
 
-        <section class="trivia-import-card">
-            <h2>Or generate with AI</h2>
-            <p class="division-section-hint">
-                Google's Gemini AI (free) writes a question, the correct answer, three wrong answers and a fun
-                fact for each empty day from the start date. Nothing is saved until you check them below and
-                press Import. The AI can get facts wrong, so check each answer before importing.
-            </p>
-
-            @if (Model.AiConfigured)
-            {
-                <form asp-action="GenerateTriviaAi" method="post" class="trivia-import-form"
-                      onsubmit="const b = this.querySelector('button'); b.disabled = true; b.textContent = 'Writing questions…'; document.getElementById('aiLoading').hidden = false;">
-                    <input type="hidden" name="divisionId" value="@Model.DivisionId" />
-
-                    <label for="aiStart">Start date</label>
-                    <input type="date" id="aiStart" name="startDate" class="admin-input" value="@Model.AiStart" required />
-
-                    <label for="aiCount">How many questions</label>
-                    <input type="number" id="aiCount" name="count" class="admin-input" min="1"
-                           max="@RevUpIQ.Admin.Infrastructure.TriviaAiGenerator.MaxQuestions" value="@Model.AiCount" required />
-                    <p class="division-modal-hint">
-                        Up to @RevUpIQ.Admin.Infrastructure.TriviaAiGenerator.MaxQuestions at a time. Days that already have a question are left alone.
-                    </p>
-
-                    <label for="aiTopic">Topic (optional)</label>
-                    <input type="text" id="aiTopic" name="topic" class="admin-input" maxlength="200" value="@Model.AiTopic"
-                           placeholder="For example: famous tracks, 1990s champions, car setup" autocomplete="off" />
-
-                    <button type="submit" class="admin-button">Generate</button>
-                </form>
-            }
-            else
-            {
-                <div class="division-store-message error" role="status">
-                    Not set up yet: add a <code>GEMINI_API_KEY</code> variable to the admin's server (Railway),
-                    with a free key from aistudio.google.com.
-                </div>
-            }
-        </section>
+        <partial name="_AiGeneratePanel" model="Model" />
     }
 
     @if (Model.Error != null)
@@ -140,7 +102,7 @@
             @if (previewing)
             {
                 var ready = Model.Ready;
-                <form asp-action="ImportTriviaRows" method="post" class="trivia-import-confirm" id="triviaImportConfirm">
+                <form asp-action="ImportTriviaRows" method="post" class="trivia-import-confirm" data-editable-import data-noun="question">
                     <input type="hidden" name="divisionId" value="@Model.DivisionId" />
                     <input type="hidden" name="rowsJson" value="@System.Text.Json.JsonSerializer.Serialize(ready)" />
                     @if (ready.Count > 0)
@@ -233,63 +195,4 @@
     }
 </div>
 
-@* Covers the page while the AI writes; the next page load removes it *@
-<div class="ai-loading" id="aiLoading" role="status" aria-live="polite" hidden>
-    <div class="ai-loading-box">
-        <div class="ai-loading-spinner" aria-hidden="true"></div>
-        <h2>Writing your questions…</h2>
-        <p>The AI is writing questions for <strong>@Model.DivisionName</strong>. This can take up to a minute.</p>
-        <p class="ai-loading-hint">Please keep this page open.</p>
-    </div>
-</div>
-
-<script>
-    // Coming back with the browser's Back button can show the cached page with the
-    // loading screen still up; hide it and re-enable Generate
-    window.addEventListener('pageshow', () => {
-        document.getElementById('aiLoading').hidden = true;
-        const b = document.querySelector('form[action$="GenerateTriviaAi"] button');
-        if (b) { b.disabled = false; b.textContent = 'Generate'; }
-    });
-
-    // After Preview, Generate or Import, scroll to the results (or the error) below the forms
-    (document.getElementById('importResults') || document.querySelector('.division-store-message'))
-        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-
-    // On Import, copy the edits in the ready rows into rowsJson and drop the unticked rows.
-    // The server checks every row again, so an edit that breaks a row shows as an error.
-    (function () {
-        const form = document.getElementById('triviaImportConfirm');
-        if (!form) return;
-        const button = form.querySelector('button');
-        const update = () => {
-            if (!button) return;
-            const n = document.querySelectorAll('.trivia-import-keep:checked').length;
-            button.disabled = n === 0;
-            button.textContent = `Import ${n} ${n === 1 ? 'question' : 'questions'}`;
-        };
-        document.querySelectorAll('.trivia-import-keep').forEach(c => c.addEventListener('change', () => {
-            c.closest('tr').classList.toggle('row-dropped', !c.checked);
-            update();
-        }));
-
-        form.addEventListener('submit', () => {
-            const input = form.querySelector('input[name="rowsJson"]');
-            const rows = JSON.parse(input.value);
-            const kept = [];
-            document.querySelectorAll('tr[data-ready-index]:not([data-ready-index=""])').forEach(tr => {
-                const keep = tr.querySelector('.trivia-import-keep');
-                if (keep && !keep.checked) return;
-                const row = rows[Number(tr.dataset.readyIndex)];
-                if (!row) return;
-                tr.querySelectorAll('[data-field]').forEach(cell => {
-                    row[cell.dataset.field] = cell.innerText.replace(/\s+/g, ' ').trim();
-                });
-                kept.push(row);
-            });
-            input.value = JSON.stringify(kept);
-            button.disabled = true;
-            button.textContent = 'Importing…';
-        });
-    })();
-</script>
+<script src="~/js/import-preview.js" asp-append-version="true"></script>

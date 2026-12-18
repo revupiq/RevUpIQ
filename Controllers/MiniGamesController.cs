@@ -422,8 +422,11 @@ namespace RevUpIQ.Admin.Controllers
         }
 
 
-        public async Task<IActionResult> MiniGameSetting(string mode)
+        public async Task<IActionResult> MiniGameSetting(string mode, int? divisionId)
         {
+            // The division whose page shows this bar, for the Generate with AI button
+            ViewBag.DivisionId = divisionId;
+
             if (string.IsNullOrWhiteSpace(mode) || mode == "undefined")
                 mode = "raceWord";
             mode = mode switch
@@ -605,7 +608,7 @@ namespace RevUpIQ.Admin.Controllers
         [HttpGet]
         public async Task<IActionResult> ImportTrivia(int divisionId)
         {
-            var vm = await NewTriviaImportAsync(divisionId);
+            var vm = await NewImportAsync<TriviaImportViewModel>(divisionId);
             return vm == null ? NotFound() : View(vm);
         }
 
@@ -614,7 +617,7 @@ namespace RevUpIQ.Admin.Controllers
         [RequestSizeLimit(MaxImportBytes + 100_000)]
         public async Task<IActionResult> PreviewTriviaImport(int divisionId, IFormFile? file, string? sheetUrl)
         {
-            var vm = await NewTriviaImportAsync(divisionId);
+            var vm = await NewImportAsync<TriviaImportViewModel>(divisionId);
             if (vm == null) return NotFound();
 
             string? text;
@@ -641,7 +644,7 @@ namespace RevUpIQ.Admin.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ImportTriviaRows(int divisionId, string? rowsJson)
         {
-            var vm = await NewTriviaImportAsync(divisionId);
+            var vm = await NewImportAsync<TriviaImportViewModel>(divisionId);
             if (vm == null) return NotFound();
 
             // The preview's ready rows, checked again: the form can be edited, and another
@@ -673,15 +676,29 @@ namespace RevUpIQ.Admin.Controllers
             return View("ImportTrivia", vm);
         }
 
-        private async Task<TriviaImportViewModel?> NewTriviaImportAsync(int divisionId)
+        // The AI panel's settings, checked, and the next empty days from the start date (at
+        // most a year ahead) that the AI fills
+        private async Task<List<DateTime>> PrepareAiImportAsync(DailyImportViewModel vm, string? startDate,
+            int count, string? topic, GameModeType mode)
         {
-            var vm = await NewImportAsync<TriviaImportViewModel>(divisionId);
-            if (vm != null)
-            {
-                vm.AiConfigured = TriviaAiGenerator.IsConfigured;
-                vm.AiStart = DisplayTime.Today.AddDays(1).ToString("yyyy-MM-dd");
-            }
-            return vm;
+            vm.Source = "AI";
+            vm.AiTopic = topic?.Trim();
+            if (vm.AiTopic?.Length > 200)
+                vm.AiTopic = vm.AiTopic[..200];
+            vm.AiCount = Math.Clamp(count, 1, DailyGameAiGenerator.MaxQuestions);
+
+            var today = DisplayTime.Today;
+            if (!DateTime.TryParseExact(startDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var start) || start < today)
+                start = today.AddDays(1);
+            vm.AiStart = start.ToString("yyyy-MM-dd");
+
+            var taken = await GetTakenImportDaysAsync(vm.DivisionId, mode);
+            var days = new List<DateTime>();
+            for (var d = start; days.Count < vm.AiCount && d < start.AddDays(366); d = d.AddDays(1))
+                if (!taken.Contains(d))
+                    days.Add(d);
+            return days;
         }
 
         // Gemini writes questions for the next empty days from the start date; they open in the
@@ -691,28 +708,10 @@ namespace RevUpIQ.Admin.Controllers
         public async Task<IActionResult> GenerateTriviaAi(int divisionId, string? startDate, int count, string? topic,
             CancellationToken cancel)
         {
-            var vm = await NewTriviaImportAsync(divisionId);
+            var vm = await NewImportAsync<TriviaImportViewModel>(divisionId);
             if (vm == null) return NotFound();
 
-            vm.Source = "AI";
-            vm.AiTopic = topic?.Trim();
-            vm.AiCount = Math.Clamp(count, 1, TriviaAiGenerator.MaxQuestions);
-            if (vm.AiTopic?.Length > 200)
-                vm.AiTopic = vm.AiTopic[..200];
-
-            var today = DisplayTime.Today;
-            if (!DateTime.TryParseExact(startDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.None, out var start) || start < today)
-                start = today.AddDays(1);
-            vm.AiStart = start.ToString("yyyy-MM-dd");
-
-            // The next empty days, looking at most a year ahead
-            var taken = await GetTakenImportDaysAsync(divisionId, GameModeType.Trivia);
-            var days = new List<DateTime>();
-            for (var d = start; days.Count < vm.AiCount && d < start.AddDays(366); d = d.AddDays(1))
-                if (!taken.Contains(d))
-                    days.Add(d);
-
+            var days = await PrepareAiImportAsync(vm, startDate, count, topic, GameModeType.Trivia);
             if (days.Count == 0)
             {
                 vm.Error = "Every day for the next year already has a question.";
@@ -726,16 +725,16 @@ namespace RevUpIQ.Admin.Controllers
                     .Limit(400)
                     .Get()).Models;
             var examples = existing.Take(6)
-                .Select(t => new TriviaAiGenerator.Example(t.Question, t.RealAnswer, t.Answer1, t.Answer2, t.Answer3, t.FunFact))
+                .Select(t => new DailyGameAiGenerator.Example(t.Question, t.RealAnswer, t.Answer1, t.Answer2, t.Answer3, t.FunFact))
                 .ToList();
 
-            List<TriviaAiGenerator.Question> questions;
+            List<DailyGameAiGenerator.Question> questions;
             try
             {
-                questions = await TriviaAiGenerator.GenerateAsync(vm.DivisionName, vm.AiTopic, days.Count, examples,
+                questions = await DailyGameAiGenerator.GenerateAsync(vm.DivisionName, vm.AiTopic, days.Count, examples,
                     existing.Select(t => t.Question).ToList(), cancel);
             }
-            catch (TriviaAiGenerator.GenerateException e)
+            catch (DailyGameAiGenerator.GenerateException e)
             {
                 vm.Error = e.Message;
                 return View("ImportTrivia", vm);
@@ -996,22 +995,97 @@ namespace RevUpIQ.Admin.Controllers
                 {
                     await CheckRaceWordRowsAsync(divisionId, vm.Rows);
 
-                    // Same dictionary check as the create form; a missing word still imports
-                    await Parallel.ForEachAsync(vm.Ready, ImportLookups, async (r, _) =>
-                    {
-                        var status = await WordDictionaryClient.CheckAsync(r.Word.ToLowerInvariant());
-                        r.Note = status switch
-                        {
-                            WordDictionaryStatus.NotFound =>
-                                "Not in the dictionary — it's added to the custom dictionary on import so players can guess it.",
-                            WordDictionaryStatus.Unverified =>
-                                "The dictionary couldn't be checked — if it's missing, it's added to the custom dictionary on import.",
-                            _ => null
-                        };
-                    });
+                    await AddDictionaryNotesAsync(vm.Ready);
                 }
             }
 
+            return View("ImportRaceWord", vm);
+        }
+
+        // Same dictionary check as the create form; a missing word still imports
+        private static Task AddDictionaryNotesAsync(List<RaceWordImportRow> rows) =>
+            Parallel.ForEachAsync(rows, ImportLookups, async (r, _) =>
+            {
+                var status = await WordDictionaryClient.CheckAsync(r.Word.ToLowerInvariant());
+                r.Note = status switch
+                {
+                    WordDictionaryStatus.NotFound =>
+                        "Not in the dictionary — it's added to the custom dictionary on import so players can guess it.",
+                    WordDictionaryStatus.Unverified =>
+                        "The dictionary couldn't be checked — if it's missing, it's added to the custom dictionary on import.",
+                    _ => null
+                };
+            });
+
+        // Gemini picks words for the next empty days from the start date; they open in the
+        // same preview as a file, where the admin edits or drops them before importing
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> GenerateRaceWordAi(int divisionId, string? startDate, int count, string? topic,
+            CancellationToken cancel)
+        {
+            var vm = await NewImportAsync<RaceWordImportViewModel>(divisionId);
+            if (vm == null) return NotFound();
+
+            var days = await PrepareAiImportAsync(vm, startDate, count, topic, GameModeType.RaceWord);
+            if (days.Count == 0)
+            {
+                vm.Error = "Every day for the next year already has a word.";
+                return View("ImportRaceWord", vm);
+            }
+
+            // The division's words, newest first: all of them to avoid repeats, a few as style examples
+            var existing = (await _supabase.From<RaceWordDailyDto>()
+                    .Filter("division_id", Operator.Equals, divisionId)
+                    .Order("game_date", Ordering.Descending)
+                    .Limit(1000)
+                    .Get()).Models;
+            var examples = existing.Take(6)
+                .Select(w => new DailyGameAiGenerator.Word(w.TargetWord, w.Category ?? "", w.FunFact ?? ""))
+                .ToList();
+            var used = existing.Select(w => w.TargetWord.Trim().ToUpperInvariant()).ToHashSet();
+
+            List<DailyGameAiGenerator.Word> words;
+            try
+            {
+                words = await DailyGameAiGenerator.GenerateRaceWordsAsync(vm.DivisionName, vm.AiTopic, days.Count,
+                    examples, used.ToList(), cancel);
+            }
+            catch (DailyGameAiGenerator.GenerateException e)
+            {
+                vm.Error = e.Message;
+                return View("ImportRaceWord", vm);
+            }
+
+            if (words.Count == 0)
+            {
+                vm.Error = "The AI didn't return any words. Try again or try a different topic.";
+                return View("ImportRaceWord", vm);
+            }
+
+            vm.Rows = words.Take(days.Count).Select((w, i) => new RaceWordImportRow
+            {
+                Row = i + 1,
+                Date = days[i].ToString("yyyy-MM-dd"),
+                Word = w.Text,
+                Category = w.Category,
+                FunFact = w.FunFact,
+            }).ToList();
+
+            await CheckRaceWordRowsAsync(divisionId, vm.Rows);
+
+            // A word picked twice, or one this division already used
+            var picked = new HashSet<string>();
+            foreach (var r in vm.Rows.Where(r => r.Status == "Ready"))
+            {
+                if (used.Contains(r.Word) || !picked.Add(r.Word))
+                {
+                    r.Status = "Error";
+                    r.Note = used.Contains(r.Word) ? "This division already used this word." : "Another row has the same word.";
+                }
+            }
+
+            await AddDictionaryNotesAsync(vm.Ready);
             return View("ImportRaceWord", vm);
         }
 
@@ -1112,7 +1186,13 @@ namespace RevUpIQ.Admin.Controllers
 
             return division == null
                 ? null
-                : new TViewModel { DivisionId = divisionId, DivisionName = division.Name };
+                : new TViewModel
+                {
+                    DivisionId = divisionId,
+                    DivisionName = division.Name,
+                    AiConfigured = DailyGameAiGenerator.IsConfigured,
+                    AiStart = DisplayTime.Today.AddDays(1).ToString("yyyy-MM-dd"),
+                };
         }
 
         // The text of the uploaded CSV file or of the shared Google Sheet, and the name the page shows for it

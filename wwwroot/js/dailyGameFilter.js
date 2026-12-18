@@ -262,7 +262,7 @@ window.initializeDailyGames = function () {
     function loadMiniGameSetting() {
         if (!selectedMode) return;
 
-        return fetch(`/MiniGames/MiniGameSetting?mode=${encodeURIComponent(selectedMode)}`)
+        return fetch(`/MiniGames/MiniGameSetting?mode=${encodeURIComponent(selectedMode)}&divisionId=${encodeURIComponent(getDivisionId() || "")}`)
             .then(r => r.text())
             .then(html => {
                 const host = document.getElementById("miniGameSettingHost");

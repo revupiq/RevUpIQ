@@ -281,3 +281,333 @@
 @media (prefers-reduced-motion: reduce) {
     .ai-loading-spinner { animation-duration: 3s; }
 }
+
+/* ---- Generate with AI card ---- */
+.ai-card {
+    position: relative;
+    overflow: hidden;
+    border-color: rgba(69, 148, 254, 0.55);
+    background:
+        radial-gradient(120% 140% at 100% 0%, rgba(69, 148, 254, 0.16) 0%, rgba(69, 148, 254, 0) 55%),
+        var(--dark-blue);
+}
+
+.ai-card-head {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    margin-bottom: 16px;
+}
+
+.ai-card-head h2 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.ai-card-head .division-section-hint {
+    margin: 0;
+}
+
+.ai-card-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--secondary), var(--bright-blue));
+    color: var(--white);
+    font-size: 20px;
+    box-shadow: 0 6px 18px rgba(0, 110, 255, 0.35);
+}
+
+.ai-card-badge {
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: rgba(52, 199, 89, 0.16);
+    color: #4cd964;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+.ai-form-grid {
+    display: grid;
+    grid-template-columns: minmax(170px, 210px) minmax(150px, 180px) 1fr;
+    gap: 16px 18px;
+}
+
+.ai-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.ai-field label {
+    font-weight: 600;
+}
+
+.ai-optional {
+    margin-left: 4px;
+    color: var(--light-blue);
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.ai-field-hint {
+    color: var(--light-blue);
+    font-size: 12px;
+}
+
+.ai-form .admin-input {
+    width: 100%;
+    box-sizing: border-box;
+    height: 42px;
+    padding: 0 12px;
+    border: 1px solid var(--mid-dark-blue);
+    border-radius: 8px;
+    background: var(--background);
+    color: var(--white);
+    font-family: inherit;
+    font-size: 15px;
+    color-scheme: dark;
+}
+
+.ai-form .admin-input:focus {
+    outline: none;
+    border-color: var(--secondary);
+    box-shadow: 0 0 0 3px rgba(69, 148, 254, 0.25);
+}
+
+.ai-stepper {
+    display: flex;
+}
+
+.ai-stepper .admin-input {
+    border-radius: 0;
+    text-align: center;
+    -moz-appearance: textfield;
+}
+
+.ai-stepper .admin-input::-webkit-inner-spin-button,
+.ai-stepper .admin-input::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.ai-stepper button {
+    flex: none;
+    width: 42px;
+    height: 42px;
+    border: 1px solid var(--mid-dark-blue);
+    background: var(--primary);
+    color: var(--white);
+    font-size: 20px;
+    cursor: pointer;
+}
+
+.ai-stepper button:first-child {
+    border-right: none;
+    border-radius: 8px 0 0 8px;
+}
+
+.ai-stepper button:last-child {
+    border-left: none;
+    border-radius: 0 8px 8px 0;
+}
+
+.ai-stepper button:hover {
+    background: var(--mid-dark-blue);
+}
+
+.ai-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.ai-chip {
+    padding: 5px 11px;
+    border: 1px solid var(--mid-dark-blue);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--light-blue);
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.ai-chip:hover {
+    border-color: var(--secondary);
+    color: var(--white);
+}
+
+.ai-chip.chosen {
+    border-color: var(--secondary);
+    background: var(--secondary);
+    color: var(--white);
+}
+
+.ai-form-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 20px;
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(31, 90, 142, 0.6);
+}
+
+.ai-note {
+    margin: 0;
+    color: #ffc266;
+    font-size: 13px;
+}
+
+.ai-generate {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 22px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--secondary), var(--bright-blue));
+    font-size: 15px;
+    box-shadow: 0 6px 18px rgba(0, 110, 255, 0.3);
+    transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.ai-generate:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 24px rgba(0, 110, 255, 0.4);
+}
+
+.ai-generate:disabled {
+    opacity: 0.7;
+    cursor: wait;
+}
+
+.ai-setup {
+    padding: 14px 16px;
+    border: 1px dashed var(--mid-dark-blue);
+    border-radius: 10px;
+    color: var(--light-blue);
+    line-height: 1.5;
+}
+
+.ai-setup strong {
+    color: var(--white);
+}
+
+@media (max-width: 760px) {
+    .ai-form-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .ai-field-wide {
+        grid-column: 1 / -1;
+    }
+
+    .ai-generate {
+        width: 100%;
+        justify-content: center;
+    }
+}
+
+/* ---- Question table: ready rows that can be edited ---- */
+.trivia-import-table tr.row-ready td:first-child {
+    box-shadow: inset 3px 0 0 #34c759;
+}
+
+.trivia-import-table tr.row-error td:first-child {
+    box-shadow: inset 3px 0 0 var(--red);
+}
+
+.trivia-import-table tr[data-ready-index]:not([data-ready-index=""]):hover {
+    background: rgba(69, 148, 254, 0.06);
+}
+
+.trivia-import-table [contenteditable="plaintext-only"]:hover::after {
+    content: " ✎";
+    color: var(--light-blue);
+    font-size: 12px;
+}
+
+.trivia-import-table [contenteditable="plaintext-only"]:focus::after {
+    content: none;
+}
+
+.trivia-import-keep {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--secondary);
+    cursor: pointer;
+}
+
+/* Briefly highlights the AI card when opened from the division page's button */
+.ai-card-flash {
+    animation: ai-card-flash 1.6s ease-out 1;
+}
+
+@keyframes ai-card-flash {
+    0%, 30% { box-shadow: 0 0 0 3px var(--secondary), 0 0 30px rgba(69, 148, 254, 0.45); }
+    100% { box-shadow: 0 0 0 0 rgba(69, 148, 254, 0); }
+}
+
+/* Game dropdown in the AI panel's header */
+.ai-card-title {
+    flex: 1;
+    min-width: 0;
+}
+
+.ai-game {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.ai-game label {
+    color: var(--light-blue);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.ai-game-select {
+    min-width: 150px;
+    height: 40px;
+    padding: 0 36px 0 12px;
+    border: 1px solid var(--secondary);
+    border-radius: 8px;
+    background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%2393B0D7' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center,
+        var(--background);
+    color: var(--white);
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+}
+
+.ai-game-select:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(69, 148, 254, 0.25);
+}
+
+@media (max-width: 760px) {
+    .ai-card-head {
+        flex-wrap: wrap;
+    }
+
+    .ai-game {
+        width: 100%;
+    }
+}

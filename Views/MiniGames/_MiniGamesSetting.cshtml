@@ -33,6 +33,33 @@
         text-align: center;
     }
 
+    .mini-setting-ai {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 18px;
+        border-radius: 8px;
+        background: linear-gradient(135deg, var(--secondary), var(--bright-blue));
+        color: var(--white);
+        font-weight: 600;
+        text-decoration: none;
+        white-space: nowrap;
+        box-shadow: 0 4px 14px rgba(0, 110, 255, 0.3);
+        transition: transform 0.15s, box-shadow 0.15s;
+    }
+
+    .mini-setting-ai:hover {
+        color: var(--white);
+        transform: translateY(-1px);
+        box-shadow: 0 8px 20px rgba(0, 110, 255, 0.4);
+    }
+
+    .mini-setting-divider {
+        width: 1px;
+        align-self: stretch;
+        background: var(--mid-dark-blue);
+    }
+
     .mini-setting-button {
         padding: 8px 18px;
         background: var(--yellow);
@@ -62,6 +89,18 @@
             <button type="submit" class="mini-setting-button">
                 Save / Update
             </button>
+
+            @{
+                // The AI writes Trivia questions and RaceWord words
+                var aiPage = Model.GameMode switch { "trivia" => "ImportTrivia", "raceWord" => "ImportRaceWord", _ => null };
+            }
+            @if (aiPage != null && ViewBag.DivisionId is int aiDivision)
+            {
+                <span class="mini-setting-divider" aria-hidden="true"></span>
+                <a class="mini-setting-ai" href="@Url.Action(aiPage, "MiniGames", new { divisionId = aiDivision })#ai">
+                    <span aria-hidden="true">✦</span> Generate with AI
+                </a>
+            }
 
         </div>
     </div>

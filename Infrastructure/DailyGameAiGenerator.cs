@@ -5,10 +5,10 @@ using System.Text.Json.Nodes;
 
 namespace RevUpIQ.Admin.Infrastructure
 {
-    // Writes trivia questions with Google Gemini (free tier). The admin checks and edits them
-    // on the import preview before anything is saved.
+    // Writes daily trivia questions and Race Word puzzles with Google Gemini (free tier). The
+    // admin checks and edits them on the import preview before anything is saved.
     // Needs GEMINI_API_KEY in the server's environment (Railway variables), from aistudio.google.com.
-    public static class TriviaAiGenerator
+    public static class DailyGameAiGenerator
     {
         public const int MaxQuestions = 14;
         private const string Model = "gemini-4-hydrogen";
@@ -83,17 +83,120 @@ namespace RevUpIQ.Admin.Infrastructure
                     prompt.AppendLine("- " + q);
             }
 
+            return Parse(await CallAsync(Instructions, prompt.ToString(), Schema, cancel));
+        }
+
+        // ---- Race Word ----
+
+        public record Word(string Text, string Category, string FunFact);
+
+        private const string RaceWordInstructions = """
+            You pick the daily word for Race Word, a motorsports word-guessing game in the Rev Up IQ
+            app (like Wordle). The player guesses the hidden word letter by letter; the category is
+            shown as a hint, and the fun fact is shown after the round.
+
+            Each word:
+            - Is a single English word of 4, 5 or 6 letters, A to Z only: no spaces, hyphens,
+              numbers, accents, abbreviations or brand names.
+            - Is a real word a fan of the division below would know: car parts, racing terms, track
+              features, flags, pit work, driving, weather on race day and similar.
+            - Is spelled the normal way and would be accepted by a standard English dictionary.
+            - Is not one the division has already used, and is different from the others you pick.
+            - Mixes lengths and difficulty.
+            The category is a short hint of 1 to 3 words, at most 50 characters, that doesn't give
+            the word away (for example "Car Component", "Racing Term", "Track Feature").
+            The fun fact is one or two sentences, at most 200 characters, about the word in racing.
+            """;
+
+        private const string RaceWordSchema = """
+            {
+              "type": "object",
+              "properties": {
+                "words": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "word": { "type": "string", "description": "4 to 6 letters, A to Z only." },
+                      "category": { "type": "string", "description": "At most 50 characters." },
+                      "fun_fact": { "type": "string", "description": "At most 200 characters." }
+                    },
+                    "required": ["word", "category", "fun_fact"]
+                  }
+                }
+              },
+              "required": ["words"]
+            }
+            """;
+
+        public static async Task<List<Word>> GenerateRaceWordsAsync(
+            string divisionName, string? topic, int count, IReadOnlyList<Word> examples,
+            IReadOnlyList<string> usedWords, CancellationToken cancel = default)
+        {
+            var prompt = new StringBuilder();
+            prompt.AppendLine($"Division: {divisionName}");
+            if (!string.IsNullOrWhiteSpace(topic))
+                prompt.AppendLine($"Focus on this topic: {topic.Trim()}");
+            prompt.AppendLine($"Pick {count} words.");
+
+            if (examples.Count > 0)
+            {
+                prompt.AppendLine();
+                prompt.AppendLine("Recent words of this division, to match their style:");
+                foreach (var e in examples)
+                    prompt.AppendLine(JsonSerializer.Serialize(new { word = e.Text, category = e.Category, fun_fact = e.FunFact }));
+            }
+
+            if (usedWords.Count > 0)
+            {
+                prompt.AppendLine();
+                prompt.AppendLine("Words already used, don't pick any of these: " + string.Join(", ", usedWords));
+            }
+
+            var json = await CallAsync(RaceWordInstructions, prompt.ToString(), RaceWordSchema, cancel);
+            try
+            {
+                var answer = JsonSerializer.Deserialize<RaceWordAnswer>(json);
+                return (answer?.words ?? new())
+                    .Select(w => new Word(Clean(w.word), Clean(w.category), Clean(w.fun_fact)))
+                    .ToList();
+            }
+            catch (JsonException)
+            {
+                throw new GenerateException("The AI's answer couldn't be read. Try again.");
+            }
+        }
+
+        private class RaceWordAnswer
+        {
+            public List<RaceWordAnswerWord>? words { get; set; }
+        }
+
+        private class RaceWordAnswerWord
+        {
+            public string? word { get; set; }
+            public string? category { get; set; }
+            public string? fun_fact { get; set; }
+        }
+
+        // Sends one request and returns the model's JSON answer as text
+        private static async Task<string> CallAsync(string instructions, string prompt, string schema,
+            CancellationToken cancel)
+        {
+            if (!IsConfigured)
+                throw new GenerateException("The AI key isn't set up yet. Add GEMINI_API_KEY to the server's variables.");
+
             var body = new JsonObject
             {
                 ["model"] = Model,
-                ["system_instruction"] = Instructions,
-                ["input"] = prompt.ToString(),
+                ["system_instruction"] = instructions,
+                ["input"] = prompt,
                 ["store"] = false,
                 ["response_format"] = new JsonObject
                 {
                     ["type"] = "text",
                     ["mime_type"] = "application/json",
-                    ["schema"] = JsonNode.Parse(Schema),
+                    ["schema"] = JsonNode.Parse(schema),
                 },
             };
 
@@ -133,9 +236,10 @@ namespace RevUpIQ.Admin.Infrastructure
                         throw new GenerateException($"The AI service returned an error ({(int)response.StatusCode}). Try again.");
                 }
 
-                return Parse(OutputText(text));
+                return OutputText(text);
             }
         }
+
 
         // The text of the final model output in an Interaction response
         public static string OutputText(string interactionJson)

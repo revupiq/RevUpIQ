@@ -1,0 +1,108 @@
+@model RevUpIQ.Admin.Models.MiniGames.DailyImportViewModel
+@using RevUpIQ.Admin.Infrastructure
+
+@* The "Generate with AI" panel on the Trivia and RaceWord import pages, with a dropdown to
+   switch game, and the loading screen shown while the AI writes *@
+@{
+    var raceWord = Model is RevUpIQ.Admin.Models.MiniGames.RaceWordImportViewModel;
+    var max = DailyGameAiGenerator.MaxQuestions;
+    var noun = raceWord ? "words" : "questions";
+    var ideas = raceWord
+        ? new[] { "Car parts", "Racing terms", "Track features", "Flags", "Pit stops", "Engines" }
+        : new[] { "Famous tracks", "Champions", "Drivers", "Cars and setup", "History", "Rules and flags" };
+}
+
+<section class="trivia-import-card ai-card" id="ai">
+    <div class="ai-card-head">
+        <span class="ai-card-icon" aria-hidden="true">✦</span>
+        <div class="ai-card-title">
+            <h2>Or generate with AI <span class="ai-card-badge">Free</span></h2>
+            <p class="division-section-hint">
+                @if (raceWord)
+                {
+                    <text>Picks a 4 to 6 letter word, a category hint and a fun fact for each empty day.</text>
+                }
+                else
+                {
+                    <text>Writes a question, the correct answer, three wrong answers and a fun fact for each empty day.</text>
+                }
+                Nothing is saved until you check them and press Import.
+            </p>
+        </div>
+        <div class="ai-game">
+            <label for="aiGame">Game</label>
+            <select id="aiGame" class="ai-game-select">
+                <option value="trivia" selected="@(!raceWord)"
+                        data-url="@Url.Action("ImportTrivia", "MiniGames", new { divisionId = Model.DivisionId })">Trivia</option>
+                <option value="raceWord" selected="@raceWord"
+                        data-url="@Url.Action("ImportRaceWord", "MiniGames", new { divisionId = Model.DivisionId })">Race Word</option>
+            </select>
+        </div>
+    </div>
+
+    @if (Model.AiConfigured)
+    {
+        <form asp-action="@(raceWord ? "GenerateRaceWordAi" : "GenerateTriviaAi")" method="post" class="ai-form" id="aiForm">
+            <input type="hidden" name="divisionId" value="@Model.DivisionId" />
+
+            <div class="ai-form-grid">
+                <div class="ai-field">
+                    <label for="aiStart">Start date</label>
+                    <input type="date" id="aiStart" name="startDate" class="admin-input" value="@Model.AiStart" required />
+                    <span class="ai-field-hint">Filled days are skipped</span>
+                </div>
+
+                <div class="ai-field">
+                    <label for="aiCount">@(raceWord ? "Words" : "Questions")</label>
+                    <div class="ai-stepper">
+                        <button type="button" data-step="-1" aria-label="Fewer @noun">−</button>
+                        <input type="number" id="aiCount" name="count" class="admin-input" min="1" max="@max"
+                               value="@Model.AiCount" required />
+                        <button type="button" data-step="1" aria-label="More @noun">+</button>
+                    </div>
+                    <span class="ai-field-hint">Up to @max at a time</span>
+                </div>
+
+                <div class="ai-field ai-field-wide">
+                    <label for="aiTopic">Topic <span class="ai-optional">optional</span></label>
+                    <input type="text" id="aiTopic" name="topic" class="admin-input" maxlength="200" value="@Model.AiTopic"
+                           placeholder="Anything about @Model.DivisionName" autocomplete="off" />
+                    <div class="ai-chips" aria-label="Topic ideas">
+                        @foreach (var idea in ideas)
+                        {
+                            <button type="button" class="ai-chip">@idea</button>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="ai-form-footer">
+                <p class="ai-note">
+                    <span aria-hidden="true">⚠</span>
+                    The AI can get things wrong. Check every @(raceWord ? "word" : "answer") before importing.
+                </p>
+                <button type="submit" class="admin-button ai-generate" data-busy="Writing @noun…">
+                    <span aria-hidden="true">✦</span> Generate @noun
+                </button>
+            </div>
+        </form>
+    }
+    else
+    {
+        <div class="ai-setup">
+            <strong>Not set up yet.</strong>
+            Create a free key at aistudio.google.com (Get API key), then add it to the admin's server in
+            Railway as a variable named <code>GEMINI_API_KEY</code>.
+        </div>
+    }
+</section>
+
+@* Covers the page while the AI writes; the next page load removes it *@
+<div class="ai-loading" id="aiLoading" role="status" aria-live="polite" hidden>
+    <div class="ai-loading-box">
+        <div class="ai-loading-spinner" aria-hidden="true"></div>
+        <h2>@(raceWord ? "Picking your words…" : "Writing your questions…")</h2>
+        <p>The AI is writing @noun for <strong>@Model.DivisionName</strong>. This can take up to a minute.</p>
+        <p class="ai-loading-hint">Please keep this page open.</p>
+    </div>
+</div>

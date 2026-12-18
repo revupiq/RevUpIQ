@@ -195,3 +195,89 @@
     border-radius: 8px;
     display: block;
 }
+
+/* Generate with AI and editable preview rows */
+.trivia-import-table [contenteditable="plaintext-only"] {
+    padding: 2px 4px;
+    margin: -2px -4px 2px;
+    border-radius: 4px;
+    outline: 1px dashed transparent;
+    cursor: text;
+}
+
+.trivia-import-table [contenteditable="plaintext-only"]:hover {
+    outline-color: var(--mid-dark-blue);
+}
+
+.trivia-import-table [contenteditable="plaintext-only"]:focus {
+    outline: 1px solid var(--secondary);
+    background: var(--background);
+}
+
+.trivia-import-table [contenteditable="plaintext-only"]:empty::before {
+    content: attr(data-placeholder);
+    color: var(--light-blue);
+}
+
+.trivia-import-table tr.row-dropped {
+    opacity: 0.4;
+}
+
+/* Loading screen while the AI writes questions */
+.ai-loading {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(0, 8, 20, 0.82);
+    backdrop-filter: blur(3px);
+}
+
+.ai-loading[hidden] {
+    display: none;
+}
+
+.ai-loading-box {
+    max-width: 420px;
+    padding: 32px 28px;
+    border: 1px solid var(--mid-dark-blue);
+    border-radius: 16px;
+    background: var(--dark-blue);
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+
+.ai-loading-box h2 {
+    margin: 18px 0 8px;
+    font-size: 22px;
+}
+
+.ai-loading-box p {
+    margin: 6px 0;
+    color: var(--light-blue);
+}
+
+.ai-loading-hint {
+    font-size: 13px;
+}
+
+.ai-loading-spinner {
+    width: 56px;
+    height: 56px;
+    margin: 0 auto;
+    border: 5px solid var(--mid-dark-blue);
+    border-top-color: var(--secondary);
+    border-radius: 50%;
+    animation: ai-loading-spin 0.9s linear infinite;
+}
+
+@keyframes ai-loading-spin {
+    to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ai-loading-spinner { animation-duration: 3s; }
+}

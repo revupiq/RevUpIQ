@@ -12,5 +12,9 @@ namespace RevUpIQ.Admin.Models.MiniGames
 
     public class TriviaImportViewModel : DailyImportViewModel<TriviaImportRow>
     {
+        public bool AiConfigured { get; set; }
+        public string? AiTopic { get; set; }
+        public int AiCount { get; set; } = 7;
+        public string? AiStart { get; set; }          // yyyy-MM-dd; empty days from here get questions
     }
 }

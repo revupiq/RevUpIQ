@@ -200,43 +200,79 @@ namespace RevUpIQ.Admin.Infrastructure
                 },
             };
 
-            using var request = new HttpRequestMessage(HttpMethod.Post, Url)
-            {
-                Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
-            };
-            request.Headers.Add("x-goog-api-key", ApiKey);
-            request.Headers.Add("Api-Revision", ApiRevision);
-            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            var json = body.ToJsonString();
 
-            HttpResponseMessage response;
-            try
+            // Google's free tier often answers 500/503 when it's busy: try again a couple of times
+            for (var attempt = 1; ; attempt++)
             {
-                response = await Http.SendAsync(request, cancel);
-            }
-            catch (TaskCanceledException) when (!cancel.IsCancellationRequested)
-            {
-                throw new GenerateException("The AI took too long. Ask for fewer questions at a time.");
-            }
-            catch (HttpRequestException)
-            {
-                throw new GenerateException("Couldn't reach the AI service. Try again in a minute.");
-            }
-
-            using (response)
-            {
-                var text = await response.Content.ReadAsStringAsync(cancel);
-                switch ((int)response.StatusCode)
+                using var request = new HttpRequestMessage(HttpMethod.Post, Url)
                 {
-                    case 400 when text.Contains("API_KEY", StringComparison.OrdinalIgnoreCase):
-                    case 401 or 403:
-                        throw new GenerateException("The AI key was rejected. Check GEMINI_API_KEY in the server's variables.");
-                    case 429:
-                        throw new GenerateException("The free AI limit is used up for now. Try again in a minute, or tomorrow.");
-                    case >= 400:
-                        throw new GenerateException($"The AI service returned an error ({(int)response.StatusCode}). Try again.");
+                    Content = new StringContent(json, Encoding.UTF8, "application/json"),
+                };
+                request.Headers.Add("x-goog-api-key", ApiKey);
+                request.Headers.Add("Api-Revision", ApiRevision);
+                request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+                HttpResponseMessage response;
+                try
+                {
+                    response = await Http.SendAsync(request, cancel);
+                }
+                catch (TaskCanceledException) when (!cancel.IsCancellationRequested)
+                {
+                    throw new GenerateException("The AI took too long. Ask for fewer questions at a time.");
+                }
+                catch (HttpRequestException)
+                {
+                    throw new GenerateException("Couldn't reach the AI service. Try again in a minute.");
                 }
 
-                return OutputText(text);
+                using (response)
+                {
+                    var text = await response.Content.ReadAsStringAsync(cancel);
+                    var code = (int)response.StatusCode;
+                    if (code < 400)
+                        return OutputText(text);
+
+                    // Google's own explanation, for the server log and the page (it never contains the key)
+                    var reason = ErrorMessage(text);
+                    Console.Error.WriteLine($"AI request failed: {code} (attempt {attempt}) {reason}");
+
+                    if (code is 500 or 502 or 503 or 504 && attempt < 3)
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(attempt * 3), cancel);
+                        continue;
+                    }
+
+                    switch (code)
+                    {
+                        case 400 when text.Contains("API_KEY", StringComparison.OrdinalIgnoreCase):
+                        case 401 or 403:
+                            throw new GenerateException("The AI key was rejected. Check GEMINI_API_KEY in the server's variables.");
+                        case 429:
+                            throw new GenerateException("The free AI limit is used up for now. Try again in a minute, or tomorrow.");
+                        case 500 or 502 or 503 or 504:
+                            throw new GenerateException($"The AI service is busy right now ({code}). Try again in a few minutes."
+                                + (reason.Length > 0 ? $" Google said: {reason}" : ""));
+                        default:
+                            throw new GenerateException($"The AI service returned an error ({code})."
+                                + (reason.Length > 0 ? $" Google said: {reason}" : " Try again."));
+                    }
+                }
+            }
+        }
+
+        // The "message" of a Google error answer, shortened
+        private static string ErrorMessage(string text)
+        {
+            try
+            {
+                var message = JsonNode.Parse(text)?["error"]?["message"]?.GetValue<string>() ?? "";
+                return message.Length > 300 ? message[..300] + "…" : message;
+            }
+            catch (Exception e) when (e is JsonException or InvalidOperationException)
+            {
+                return text.Length > 300 ? text[..300] + "…" : text.Trim();
             }
         }
 

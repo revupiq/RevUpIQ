@@ -19,17 +19,16 @@ namespace RevUpIQ.Admin.Infrastructure
         private static IEnumerable<string> Models =>
             (Environment.GetEnvironmentVariable("GEMINI_MODEL") is { Length: > 0 } m ? new[] { m.Trim() } : [])
                 .Concat(FreeModels).Distinct();
-        private const string Endpoint = "https://generativelanguage.googleapis.com/v1beta/interactions";
         private const string ApiRevision = "2026-05-20";
 
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(3) };
 
         private static string? ApiKey => Environment.GetEnvironmentVariable("GEMINI_API_KEY");
 
-        // Lets tests point at a local fake service
-        private static string Url => Environment.GetEnvironmentVariable("GEMINI_BASE_URL") is { Length: > 0 } b
-            ? b.TrimEnd('/') + "/v1beta/interactions"
-            : Endpoint;
+        // GEMINI_BASE_URL lets tests point at a local fake service
+        private static string BaseUrl => Environment.GetEnvironmentVariable("GEMINI_BASE_URL") is { Length: > 0 } b
+            ? b.TrimEnd('/')
+            : "https://generativelanguage.googleapis.com";
 
         public static bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
 
@@ -193,59 +192,31 @@ namespace RevUpIQ.Admin.Infrastructure
             if (!IsConfigured)
                 throw new GenerateException("The AI key isn't set up yet. Add GEMINI_API_KEY to the server's variables.");
 
+            // Each model is asked two ways: the Interactions API and the classic generateContent API.
+            // Google's free tier often answers "busy" on one while the other still works.
             var lastError = "";
-            foreach (var model in Models)
+            for (var round = 1; round <= 2; round++)
             {
-                var body = new JsonObject
+                if (round > 1)
+                    await Task.Delay(TimeSpan.FromSeconds(3), cancel);
+
+                foreach (var model in Models)
                 {
-                    ["model"] = model,
-                    ["system_instruction"] = instructions,
-                    ["input"] = prompt,
-                    ["store"] = false,
-                    ["response_format"] = new JsonObject
+                    foreach (var classic in new[] { false, true })
                     {
-                        ["type"] = "text",
-                        ["mime_type"] = "application/json",
-                        ["schema"] = JsonNode.Parse(schema),
-                    },
-                };
-                var json = body.ToJsonString();
+                        var (code, text) = classic
+                            ? await SendAsync($"{BaseUrl}/v1beta/models/{model}:generateContent",
+                                ClassicBody(instructions, prompt, schema), false, cancel)
+                            : await SendAsync($"{BaseUrl}/v1beta/interactions",
+                                InteractionBody(model, instructions, prompt, schema), true, cancel);
 
-                // Google's free tier often answers 500/503 when it's busy: try once more, then the next model
-                for (var attempt = 1; attempt <= 2; attempt++)
-                {
-                    using var request = new HttpRequestMessage(HttpMethod.Post, Url)
-                    {
-                        Content = new StringContent(json, Encoding.UTF8, "application/json"),
-                    };
-                    request.Headers.Add("x-goog-api-key", ApiKey);
-                    request.Headers.Add("Api-Revision", ApiRevision);
-                    request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-
-                    HttpResponseMessage response;
-                    try
-                    {
-                        response = await Http.SendAsync(request, cancel);
-                    }
-                    catch (TaskCanceledException) when (!cancel.IsCancellationRequested)
-                    {
-                        throw new GenerateException("The AI took too long. Ask for fewer questions at a time.");
-                    }
-                    catch (HttpRequestException)
-                    {
-                        throw new GenerateException("Couldn't reach the AI service. Try again in a minute.");
-                    }
-
-                    using (response)
-                    {
-                        var text = await response.Content.ReadAsStringAsync(cancel);
-                        var code = (int)response.StatusCode;
                         if (code < 400)
-                            return OutputText(text);
+                            return classic ? ClassicOutputText(text) : OutputText(text);
 
                         // Google's own explanation, for the server log and the page (it never contains the key)
                         var reason = ErrorMessage(text);
-                        Console.Error.WriteLine($"AI request failed: {model} {code} (attempt {attempt}) {reason}");
+                        Console.Error.WriteLine(
+                            $"AI request failed: {model} {(classic ? "generateContent" : "interactions")} {code} (round {round}) {reason}");
 
                         if (code is 401 or 403 || code == 400 && text.Contains("API_KEY", StringComparison.OrdinalIgnoreCase))
                             throw new GenerateException("The AI key was rejected. Check GEMINI_API_KEY in the server's variables.");
@@ -256,20 +227,99 @@ namespace RevUpIQ.Admin.Infrastructure
                             500 or 502 or 503 or 504 => $"The AI service is busy right now ({code}). Try again in a few minutes.",
                             _ => $"The AI service returned an error ({code}).",
                         } + (reason.Length > 0 ? $" Google said: {reason}" : "");
-
-                        if (code is 500 or 502 or 503 or 504 && attempt < 2)
-                        {
-                            await Task.Delay(TimeSpan.FromSeconds(2), cancel);
-                            continue;
-                        }
-
-                        // Busy, out of free requests, or this model isn't offered: move on to the next model
-                        break;
                     }
                 }
             }
 
             throw new GenerateException(lastError.Length > 0 ? lastError : "The AI service returned an error. Try again.");
+        }
+
+        private static string InteractionBody(string model, string instructions, string prompt, string schema) =>
+            new JsonObject
+            {
+                ["model"] = model,
+                ["system_instruction"] = instructions,
+                ["input"] = prompt,
+                ["store"] = false,
+                ["response_format"] = new JsonObject
+                {
+                    ["type"] = "text",
+                    ["mime_type"] = "application/json",
+                    ["schema"] = JsonNode.Parse(schema),
+                },
+            }.ToJsonString();
+
+        private static string ClassicBody(string instructions, string prompt, string schema) =>
+            new JsonObject
+            {
+                ["systemInstruction"] = new JsonObject
+                {
+                    ["parts"] = new JsonArray(new JsonObject { ["text"] = instructions }),
+                },
+                ["contents"] = new JsonArray(new JsonObject
+                {
+                    ["role"] = "user",
+                    ["parts"] = new JsonArray(new JsonObject { ["text"] = prompt }),
+                }),
+                ["generationConfig"] = new JsonObject
+                {
+                    ["responseMimeType"] = "application/json",
+                    ["responseJsonSchema"] = JsonNode.Parse(schema),
+                },
+            }.ToJsonString();
+
+        // Sends one request; returns the status code and the answer text
+        private static async Task<(int Code, string Text)> SendAsync(string url, string json, bool interactions,
+            CancellationToken cancel)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json"),
+            };
+            request.Headers.Add("x-goog-api-key", ApiKey);
+            if (interactions)
+                request.Headers.Add("Api-Revision", ApiRevision);
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+            try
+            {
+                using var response = await Http.SendAsync(request, cancel);
+                return ((int)response.StatusCode, await response.Content.ReadAsStringAsync(cancel));
+            }
+            catch (TaskCanceledException) when (!cancel.IsCancellationRequested)
+            {
+                throw new GenerateException("The AI took too long. Ask for fewer questions at a time.");
+            }
+            catch (HttpRequestException)
+            {
+                throw new GenerateException("Couldn't reach the AI service. Try again in a minute.");
+            }
+        }
+
+        // The answer text of a classic generateContent response
+        public static string ClassicOutputText(string json)
+        {
+            try
+            {
+                var root = JsonNode.Parse(json);
+                var candidate = root?["candidates"]?.AsArray().FirstOrDefault();
+                if (candidate is null)
+                    throw new GenerateException("The AI didn't answer"
+                        + (root?["promptFeedback"]?["blockReason"]?.GetValue<string>() is { } r ? $" ({r})." : ".")
+                        + " Try again.");
+
+                var finish = candidate["finishReason"]?.GetValue<string>();
+                if (finish == "MAX_TOKENS")
+                    throw new GenerateException("The answer was cut off. Ask for fewer questions at a time.");
+
+                return string.Concat((candidate["content"]?["parts"]?.AsArray() ?? new JsonArray())
+                    .Where(p => p?["thought"]?.GetValue<bool>() != true)
+                    .Select(p => p?["text"]?.GetValue<string>() ?? ""));
+            }
+            catch (Exception e) when (e is JsonException or InvalidOperationException)
+            {
+                throw new GenerateException("The AI's answer couldn't be read. Try again.");
+            }
         }
 
         // The "message" of a Google error answer, shortened

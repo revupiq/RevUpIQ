@@ -22,7 +22,7 @@ namespace RevUpIQ.Admin.Models.MiniGames
         public string? Error { get; set; }            // the file couldn't be read at all
         public int? Imported { get; set; }            // set after Import
 
-        // The "Generate with AI" panel (Trivia and RaceWord)
+        // The "Generate with AI" panel (each game adds its own fields)
         public bool AiConfigured { get; set; }
         public string? AiTopic { get; set; }
         public int AiCount { get; set; } = 7;

@@ -91,8 +91,8 @@
             </button>
 
             @{
-                // The AI writes Trivia questions and RaceWord words
-                var aiPage = Model.GameMode switch { "trivia" => "ImportTrivia", "raceWord" => "ImportRaceWord", _ => null };
+                // The AI writes the questions or words for every game
+                var aiPage = Model.GameMode switch { "trivia" => "ImportTrivia", "photoGuess" => "ImportPhotoGuess", "raceWord" => "ImportRaceWord", _ => null };
             }
             @if (aiPage != null && ViewBag.DivisionId is int aiDivision)
             {

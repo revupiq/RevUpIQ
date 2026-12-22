@@ -1,10 +1,12 @@
 @model RevUpIQ.Admin.Models.MiniGames.DailyImportViewModel
+@using RevUpIQ.Admin.Controllers
 @using RevUpIQ.Admin.Infrastructure
 
-@* The "Generate with AI" panel on the Trivia and RaceWord import pages, with a dropdown to
+@* The "Generate with AI" panel on the Trivia, Photo Guess and RaceWord import pages, with a dropdown to
    switch game, and the loading screen shown while the AI writes *@
 @{
     var raceWord = Model is RevUpIQ.Admin.Models.MiniGames.RaceWordImportViewModel;
+    var photo = Model as RevUpIQ.Admin.Models.MiniGames.PhotoGuessImportViewModel;
     var max = DailyGameAiGenerator.MaxQuestions;
     var noun = raceWord ? "words" : "questions";
     var ideas = raceWord
@@ -22,6 +24,10 @@
                 {
                     <text>Picks a 4 to 6 letter word, a category hint and a fun fact for each empty day.</text>
                 }
+                else if (photo != null)
+                {
+                    <text>Add your photos. The AI looks at each one and writes the question, the answers and a fun fact.</text>
+                }
                 else
                 {
                     <text>Writes a question, the correct answer, three wrong answers and a fun fact for each empty day.</text>
@@ -32,8 +38,10 @@
         <div class="ai-game">
             <label for="aiGame">Game</label>
             <select id="aiGame" class="ai-game-select">
-                <option value="trivia" selected="@(!raceWord)"
+                <option value="trivia" selected="@(!raceWord && photo == null)"
                         data-url="@Url.Action("ImportTrivia", "MiniGames", new { divisionId = Model.DivisionId })">Trivia</option>
+                <option value="photoGuess" selected="@(photo != null)"
+                        data-url="@Url.Action("ImportPhotoGuess", "MiniGames", new { divisionId = Model.DivisionId })">Photo Guess</option>
                 <option value="raceWord" selected="@raceWord"
                         data-url="@Url.Action("ImportRaceWord", "MiniGames", new { divisionId = Model.DivisionId })">Race Word</option>
             </select>
@@ -42,7 +50,7 @@
 
     @if (Model.AiConfigured)
     {
-        <form asp-action="@(raceWord ? "GenerateRaceWordAi" : "GenerateTriviaAi")" method="post" class="ai-form" id="aiForm">
+        <form asp-action="@(raceWord ? "GenerateRaceWordAi" : photo != null ? "GeneratePhotoGuessAi" : "GenerateTriviaAi")" method="post" enctype="multipart/form-data" class="ai-form" id="aiForm">
             <input type="hidden" name="divisionId" value="@Model.DivisionId" />
 
             <div class="ai-form-grid">
@@ -52,34 +60,96 @@
                     <span class="ai-field-hint">Filled days are skipped</span>
                 </div>
 
-                <div class="ai-field">
-                    <label for="aiCount">@(raceWord ? "Words" : "Questions")</label>
-                    <div class="ai-stepper">
-                        <button type="button" data-step="-1" aria-label="Fewer @noun">−</button>
-                        <input type="number" id="aiCount" name="count" class="admin-input" min="1" max="@max"
-                               value="@Model.AiCount" required />
-                        <button type="button" data-step="1" aria-label="More @noun">+</button>
+                @if (photo == null)
+                {
+                    <div class="ai-field">
+                        <label for="aiCount">@(raceWord ? "Words" : "Questions")</label>
+                        <div class="ai-stepper">
+                            <button type="button" data-step="-1" aria-label="Fewer @noun">−</button>
+                            <input type="number" id="aiCount" name="count" class="admin-input" min="1" max="@max"
+                                   value="@Model.AiCount" required />
+                            <button type="button" data-step="1" aria-label="More @noun">+</button>
+                        </div>
+                        <span class="ai-field-hint">Up to @max at a time</span>
                     </div>
-                    <span class="ai-field-hint">Up to @max at a time</span>
-                </div>
+                }
 
-                <div class="ai-field ai-field-wide">
-                    <label for="aiTopic">Topic <span class="ai-optional">optional</span></label>
-                    <input type="text" id="aiTopic" name="topic" class="admin-input" maxlength="200" value="@Model.AiTopic"
-                           placeholder="Anything about @Model.DivisionName" autocomplete="off" />
-                    <div class="ai-chips" aria-label="Topic ideas">
-                        @foreach (var idea in ideas)
-                        {
-                            <button type="button" class="ai-chip">@idea</button>
-                        }
+                @if (photo != null)
+                {
+                    <div class="ai-field ai-field-wide">
+                        <label for="aiCredit">Photographer <span class="ai-optional">optional</span></label>
+                        <input type="text" id="aiCredit" name="photoCredit" class="admin-input" value="@photo.AiCredit"
+                               maxlength="@MiniGamesController.MaxPhotoCreditLength" placeholder="Shown as the photo credit" autocomplete="off" />
                     </div>
-                </div>
+
+                    <div class="ai-field ai-field-full">
+                        <div class="photo-heading">
+                            <label for="photoPicker">Photos</label>
+                            <span class="ai-field-hint" id="photoCounter" aria-live="polite"></span>
+                        </div>
+                        <label class="photo-drop" id="photoDrop" data-max="@max">
+                            <input type="file" id="photoPicker" accept="image/*" multiple />
+                            <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.6"
+                                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+                            </svg>
+                            <span class="photo-drop-title">Drag photos here or <u>choose from your computer</u></span>
+                            <span class="ai-field-hint">JPG, PNG or WebP, up to @max photos. Large photos are resized for you.</span>
+                        </label>
+                        <span class="ai-field-hint">
+                            A hint helps the AI get it right, like <em>Billy Drake at Macon, 1994</em>. It won't guess who
+                            someone is from their face, so add the name if you want the driver to be the answer.
+                        </span>
+                        <p class="photo-message" id="photoMessage" role="alert" hidden></p>
+
+                        <input type="file" id="photoFiles" name="files" multiple hidden />
+                        <div class="photo-cards" id="photoCards">
+                            @foreach (var p in photo.AiPhotos)
+                            {
+                                <div class="photo-card">
+                                    <button type="button" class="photo-remove" aria-label="Remove this photo">×</button>
+                                    <img src="@Url.Action("DraftPhoto", "MiniGames", new { id = PhotoDrafts.Id(p.Link) })" alt="" />
+                                    <input type="hidden" name="keys" value="@p.Link" />
+                                    <input type="text" name="hints" class="admin-input" value="@p.Hint" maxlength="200"
+                                           placeholder="Hint (optional)" aria-label="Hint for the AI, optional" autocomplete="off" />
+                                </div>
+                            }
+                        </div>
+                        <template id="photoCard">
+                            <div class="photo-card">
+                                <button type="button" class="photo-remove" aria-label="Remove this photo">×</button>
+                                <img alt="" />
+                                <input type="hidden" name="keys" value="" />
+                                <input type="text" name="hints" class="admin-input" maxlength="200"
+                                       placeholder="Hint (optional)" aria-label="Hint for the AI, optional" autocomplete="off" />
+                            </div>
+                        </template>
+                    </div>
+                }
+                else
+                {
+                    <div class="ai-field ai-field-wide">
+                        <label for="aiTopic">Topic <span class="ai-optional">optional</span></label>
+                        <input type="text" id="aiTopic" name="topic" class="admin-input" maxlength="200" value="@Model.AiTopic"
+                               placeholder="Anything about @Model.DivisionName" autocomplete="off" />
+                        <div class="ai-chips" aria-label="Topic ideas">
+                            @foreach (var idea in ideas)
+                            {
+                                <button type="button" class="ai-chip">@idea</button>
+                            }
+                        </div>
+                    </div>
+                }
             </div>
 
             <div class="ai-form-footer">
                 <p class="ai-note">
                     <span aria-hidden="true">⚠</span>
                     The AI can get things wrong. Check every @(raceWord ? "word" : "answer") before importing.
+                    @if (photo != null)
+                    {
+                        <text>Only use photos the photographer has allowed in the app.</text>
+                    }
                 </p>
                 <button type="submit" class="admin-button ai-generate" data-busy="Writing @noun…">
                     <span aria-hidden="true">✦</span> Generate @noun
@@ -101,7 +171,7 @@
 <div class="ai-loading" id="aiLoading" role="status" aria-live="polite" hidden>
     <div class="ai-loading-box">
         <div class="ai-loading-spinner" aria-hidden="true"></div>
-        <h2>@(raceWord ? "Picking your words…" : "Writing your questions…")</h2>
+        <h2>@(raceWord ? "Picking your words…" : photo != null ? "Looking at your photos…" : "Writing your questions…")</h2>
         <p>The AI is writing @noun for <strong>@Model.DivisionName</strong>. This can take up to a minute.</p>
         <p class="ai-loading-hint">Please keep this page open.</p>
     </div>

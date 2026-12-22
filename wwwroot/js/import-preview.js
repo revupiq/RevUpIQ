@@ -1,4 +1,4 @@
-// The daily game import pages (Trivia, RaceWord): the "Generate with AI" panel and the
+// The daily game import pages (Trivia, Photo Guess, RaceWord): the "Generate with AI" panel and the
 // preview table whose ready rows can be edited or left out before Import
 (function () {
     // ---- Generate with AI panel ----
@@ -37,14 +37,16 @@
         // A topic idea fills the topic box; clicking the chosen one again clears it
         const topic = document.getElementById('aiTopic');
         const chips = aiForm.querySelectorAll('.ai-chip');
-        const markChosen = () => chips.forEach(c =>
-            c.classList.toggle('chosen', c.textContent.trim().toLowerCase() === topic.value.trim().toLowerCase()));
-        chips.forEach(c => c.addEventListener('click', () => {
-            topic.value = c.classList.contains('chosen') ? '' : c.textContent.trim();
+        if (topic) {
+            const markChosen = () => chips.forEach(c =>
+                c.classList.toggle('chosen', c.textContent.trim().toLowerCase() === topic.value.trim().toLowerCase()));
+            chips.forEach(c => c.addEventListener('click', () => {
+                topic.value = c.classList.contains('chosen') ? '' : c.textContent.trim();
+                markChosen();
+            }));
+            topic.addEventListener('input', markChosen);
             markChosen();
-        }));
-        topic.addEventListener('input', markChosen);
-        markChosen();
+        }
     }
 
     // After Preview, Generate or Import, scroll to the results (or the error) below the
@@ -54,7 +56,7 @@
     target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (target?.id === 'ai') {
         target.classList.add('ai-card-flash');
-        document.getElementById('aiTopic')?.focus({ preventScroll: true });
+        (document.getElementById('aiTopic') || document.getElementById('aiCredit'))?.focus({ preventScroll: true });
     }
 
     // ---- Preview table ----

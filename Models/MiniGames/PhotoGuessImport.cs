@@ -18,6 +18,9 @@ namespace RevUpIQ.Admin.Models.MiniGames
         // The photo_credit cell; optional, shown under the photo in the app
         public string PhotoCredit { get; set; } = "";
 
+        // What the AI based the answer on, for the admin to check; null for a file's rows
+        public string? AiReason { get; set; }
+
         // The copy saved in the photoguess bucket while importing; never read from the form
         [JsonIgnore]
         public string? StoredImageUrl { get; set; }
@@ -25,5 +28,12 @@ namespace RevUpIQ.Admin.Models.MiniGames
 
     public class PhotoGuessImportViewModel : DailyImportViewModel<PhotoGuessImportRow>
     {
+        // The "Generate with AI" panel. The photos are filled in only when Generate failed, so
+        // the admin can try again without adding them again.
+        public string? AiCredit { get; set; }
+        public List<PhotoGuessAiPhoto> AiPhotos { get; set; } = new();
     }
+
+    // An uploaded photo: its PhotoDrafts link and the admin's optional hint
+    public record PhotoGuessAiPhoto(string Link, string Hint);
 }

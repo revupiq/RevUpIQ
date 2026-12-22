@@ -174,7 +174,7 @@
                                     <span class="trivia-status status-@r.Status.ToLowerInvariant()">@r.Status</span>
                                     @if (r.Note != null)
                                     {
-                                        <div class="trivia-import-note">@r.Note</div>
+                                        <div class="trivia-import-note @(r.Status is "Ready" or "Imported" ? "warn" : "")">@r.Note</div>
                                     }
                                 </td>
                                 @if (previewing && Model.Ready.Count > 0)

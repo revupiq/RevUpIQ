@@ -145,7 +145,7 @@ public static class ImportImageClient
         : "The image couldn't be downloaded from that link.";
 
     // The stored extension comes from the file's own first bytes, so the content type can't lie
-    private static string? SniffExtension(byte[] b)
+    public static string? SniffExtension(byte[] b)
     {
         if (b.Length >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF)
             return ".jpg";

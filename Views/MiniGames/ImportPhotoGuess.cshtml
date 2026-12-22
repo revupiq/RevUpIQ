@@ -72,6 +72,8 @@
                 <button type="submit" class="admin-button">Preview</button>
             </form>
         </section>
+
+        <partial name="_AiGeneratePanel" model="Model" />
     }
 
     @if (Model.Error != null)
@@ -87,7 +89,7 @@
 
     @if (Model.Rows.Count > 0)
     {
-        <section class="trivia-import-card">
+        <section class="trivia-import-card" id="importResults">
             <h2>@(previewing ? "2. Check and import" : "Result")</h2>
 
             <div class="trivia-import-counts">
@@ -115,7 +117,7 @@
             {
                 var ready = Model.Ready;
                 <form asp-action="ImportPhotoGuessRows" method="post" class="trivia-import-confirm"
-                      onsubmit="const b = this.querySelector('button'); b.disabled = true; b.textContent = 'Importing…';">
+                      data-editable-import data-noun="question">
                     <input type="hidden" name="divisionId" value="@Model.DivisionId" />
                     <input type="hidden" name="rowsJson" value="@System.Text.Json.JsonSerializer.Serialize(ready)" />
                     @if (ready.Count > 0)
@@ -124,7 +126,8 @@
                             Import @ready.Count @(ready.Count == 1 ? "question" : "questions")
                         </button>
                         <span class="division-modal-hint">
-                            Only the ready rows are added. Downloading the images can take a minute; a row whose image
+                            Only the ready rows are added. Click any text in a ready row to edit it, or untick Keep to
+                            leave a row out. Downloading the images can take a minute; a row whose image
                             fails is shown as an error and the others still import.
                         </span>
                     }
@@ -147,14 +150,24 @@
                             <th>Wrong answers</th>
                             <th>Fun fact</th>
                             <th>Status</th>
+                            @if (previewing && Model.Ready.Count > 0)
+                            {
+                                <th>Keep</th>
+                            }
                         </tr>
                     </thead>
                     <tbody>
+                        @{ var readyIndex = 0; }
                         @foreach (var r in Model.Rows)
                         {
+                            // Ready rows on the preview can be edited; the edits go into rowsJson on Import
+                            var editable = previewing && r.Status == "Ready";
+                            var edit = editable ? "plaintext-only" : null;
+                            string? readyAt = editable ? (readyIndex++).ToString() : null;
+                            var preview = PhotoDrafts.Id(r.ImageLink) is { } draft ? Url.Action("DraftPhoto", "MiniGames", new { id = draft }) : null;
                             var isLink = ImportImageClient.DownloadUrl(r.ImageLink) != null;
                             var isWarning = r.Status is "Ready" or "Imported" && r.Note != null;
-                            <tr class="row-@r.Status.ToLowerInvariant()">
+                            <tr class="row-@r.Status.ToLowerInvariant()" data-ready-index="@readyAt">
                                 <td>@r.Row</td>
                                 <td class="nowrap">@r.Date</td>
                                 <td class="trivia-import-image">
@@ -166,6 +179,12 @@
                                     {
                                         <span class="trivia-import-none">No image</span>
                                     }
+                                    else if (preview != null)
+                                    {
+                                        <a href="@preview" target="_blank" rel="noopener" title="Open the photo">
+                                            <img src="@preview" alt="Photo of @r.RealAnswer" />
+                                        </a>
+                                    }
                                     else if (isLink)
                                     {
                                         <a href="@r.ImageLink" target="_blank" rel="noopener noreferrer">Image link</a>
@@ -175,11 +194,24 @@
                                         @r.ImageLink
                                     }
                                 </td>
-                                <td>@r.Question</td>
-                                <td>@r.RealAnswer</td>
-                                <td>@r.Answer1<br />@r.Answer2<br />@r.Answer3</td>
+                                <td><div contenteditable="@edit" data-field="Question">@r.Question</div></td>
+                                <td><div contenteditable="@edit" data-field="RealAnswer">@r.RealAnswer</div>
+                                    @if (previewing && r.AiReason != null)
+                                    {
+                                        <div class="trivia-import-note">AI: @r.AiReason</div>
+                                    }
+                                </td>
+                                <td>
+                                    <div contenteditable="@edit" data-field="Answer1">@r.Answer1</div>
+                                    <div contenteditable="@edit" data-field="Answer2">@r.Answer2</div>
+                                    <div contenteditable="@edit" data-field="Answer3">@r.Answer3</div>
+                                </td>
                                 <td class="trivia-import-fact">
-                                    @if (r.FunFact.Length > 0)
+                                    @if (editable)
+                                    {
+                                        <div contenteditable="@edit" data-field="FunFact" data-placeholder="No fun fact">@r.FunFact</div>
+                                    }
+                                    else if (r.FunFact.Length > 0)
                                     {
                                         @r.FunFact
                                     }
@@ -199,6 +231,15 @@
                                         <div class="trivia-import-note @(isWarning ? "warn" : "")">@r.Note</div>
                                     }
                                 </td>
+                                @if (previewing && Model.Ready.Count > 0)
+                                {
+                                    <td>
+                                        @if (editable)
+                                        {
+                                            <input type="checkbox" class="trivia-import-keep" checked aria-label="Keep this question" />
+                                        }
+                                    </td>
+                                }
                             </tr>
                         }
                     </tbody>
@@ -207,3 +248,6 @@
         </section>
     }
 </div>
+
+<script src="~/js/photo-upload.js" asp-append-version="true"></script>
+<script src="~/js/import-preview.js" asp-append-version="true"></script>

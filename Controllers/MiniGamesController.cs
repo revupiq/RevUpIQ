@@ -634,7 +634,10 @@ namespace RevUpIQ.Admin.Controllers
                         Answer3 = cell("wrong3"),
                     });
                 if (vm.Error == null)
+                {
                     await CheckTriviaRowsAsync(divisionId, vm.Rows);
+                    AddRepeatNotes(vm.Ready, await GetTriviaAsync(divisionId));
+                }
             }
 
             return View("ImportTrivia", vm);
@@ -719,20 +722,16 @@ namespace RevUpIQ.Admin.Controllers
             }
 
             // The division's questions, newest first: all of them to avoid repeats, a few as style examples
-            var existing = (await _supabase.From<TriviaDailyDto>()
-                    .Filter("division_id", Operator.Equals, divisionId)
-                    .Order("game_date", Ordering.Descending)
-                    .Limit(400)
-                    .Get()).Models;
-            var examples = existing.Take(6)
+            var existing = await GetTriviaAsync(divisionId);
+            var bank = existing
                 .Select(t => new DailyGameAiGenerator.Example(t.Question, t.RealAnswer, t.Answer1, t.Answer2, t.Answer3, t.FunFact))
                 .ToList();
 
             List<DailyGameAiGenerator.Question> questions;
             try
             {
-                questions = await DailyGameAiGenerator.GenerateAsync(vm.DivisionName, vm.AiTopic, days.Count, examples,
-                    existing.Select(t => t.Question).ToList(), cancel);
+                questions = await DailyGameAiGenerator.GenerateAsync(vm.DivisionName, vm.AiTopic, days.Count,
+                    bank.Take(6).ToList(), bank, cancel);
             }
             catch (DailyGameAiGenerator.GenerateException e)
             {
@@ -767,7 +766,45 @@ namespace RevUpIQ.Admin.Controllers
                 r.Note = "This division already has this question.";
             }
 
+            AddRepeatNotes(vm.Ready, existing);
             return View("ImportTrivia", vm);
+        }
+
+        // The division's questions, newest first
+        private async Task<List<TriviaDailyDto>> GetTriviaAsync(int divisionId) =>
+            (await _supabase.From<TriviaDailyDto>()
+                .Filter("division_id", Operator.Equals, divisionId)
+                .Order("game_date", Ordering.Descending)
+                .Limit(1000)
+                .Get()).Models;
+
+        // Warns on ready rows that repeat a question, a recent answer or a fun fact of the
+        // division, or of a row above; the admin decides whether to keep them
+        private static void AddRepeatNotes(List<TriviaImportRow> rows, List<TriviaDailyDto> existing) =>
+            AddRepeatNotes(rows, r => new RepeatCheck.Item(ImportDate(r), r.Question, r.RealAnswer, r.FunFact),
+                existing.Select(t => new RepeatCheck.Item(t.GameDate, t.Question, t.RealAnswer, t.FunFact)));
+
+        private static void AddRepeatNotes(List<PhotoGuessImportRow> rows, List<PhotoGuessDailyDto> existing) =>
+            AddRepeatNotes(rows, r => new RepeatCheck.Item(ImportDate(r), r.Question, r.RealAnswer, r.FunFact),
+                existing.Select(p => new RepeatCheck.Item(p.GameDate, p.Question, p.RealAnswer, p.FunFact)),
+                answerDays: int.MaxValue);   // the same driver again is worth knowing however long ago
+
+        private static void AddRepeatNotes<TRow>(List<TRow> rows, Func<TRow, RepeatCheck.Item> read,
+            IEnumerable<RepeatCheck.Item> existing, int answerDays = RepeatCheck.AnswerDays) where TRow : DailyImportRow
+        {
+            var seen = existing.ToList();
+            foreach (var r in rows)
+            {
+                var item = read(r);
+                AddNote(r, RepeatCheck.Note(item, seen, answerDays));
+                seen.Add(item);
+            }
+        }
+
+        private static void AddNote(DailyImportRow row, string? note)
+        {
+            if (note != null)
+                row.Note = row.Note == null ? note : $"{row.Note} {note}";
         }
 
         [HttpGet]
@@ -838,22 +875,158 @@ namespace RevUpIQ.Admin.Controllers
                 {
                     await CheckPhotoGuessRowsAsync(divisionId, vm.Rows);
 
-                    // Ask each image link for its image now, so a link that won't work shows
-                    // here rather than after Import
-                    await Parallel.ForEachAsync(vm.Ready.Where(r => r.ImageLink.Length > 0), ImportLookups,
-                        async (r, _) =>
-                        {
-                            var error = await ImportImageClient.CheckAsync(r.ImageLink, MaxImportImageBytes);
-                            if (error != null)
-                            {
-                                r.Status = "Error";
-                                r.Note = error;
-                            }
-                        });
+                    await CheckImageLinksAsync(vm.Ready);
+                    AddRepeatNotes(vm.Ready, await GetPhotoGuessAsync(divisionId));
                 }
             }
 
             return View("ImportPhotoGuess", vm);
+        }
+
+        // Asks each image link for its image now, so a link that won't work shows on the
+        // preview rather than after Import
+        private static Task CheckImageLinksAsync(List<PhotoGuessImportRow> rows) =>
+            Parallel.ForEachAsync(rows.Where(r => r.ImageLink.Length > 0), ImportLookups, async (r, _) =>
+            {
+                var error = await ImportImageClient.CheckAsync(r.ImageLink, MaxImportImageBytes);
+                if (error != null)
+                {
+                    r.Status = "Error";
+                    r.Note = error;
+                }
+            });
+
+        // The division's Photo Guess questions, newest first
+        private async Task<List<PhotoGuessDailyDto>> GetPhotoGuessAsync(int divisionId) =>
+            (await _supabase.From<PhotoGuessDailyDto>()
+                .Filter("division_id", Operator.Equals, divisionId)
+                .Order("game_date", Ordering.Descending)
+                .Limit(1000)
+                .Get()).Models;
+
+        // The AI looks at each uploaded photo, with the admin's hint if there is one, and writes its
+        // question; the rows open in the same preview as a file. keys has one entry per photo, in
+        // the same order as hints: the link of a photo that is already here, or "" for the next one in files.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequestSizeLimit(DailyGameAiGenerator.MaxQuestions * (long)MaxImportImageBytes)]
+        [RequestFormLimits(MultipartBodyLengthLimit = DailyGameAiGenerator.MaxQuestions * (long)MaxImportImageBytes)]
+        public async Task<IActionResult> GeneratePhotoGuessAi(int divisionId, string? startDate, string? photoCredit,
+            List<IFormFile> files, List<string?> keys, List<string?> hints, CancellationToken cancel)
+        {
+            var vm = await NewImportAsync<PhotoGuessImportViewModel>(divisionId);
+            if (vm == null) return NotFound();
+
+            vm.AiCredit = photoCredit?.Trim();
+            var error = await ReadAiPhotosAsync(vm.AiPhotos, files, keys, hints, cancel);
+            var days = await PrepareAiImportAsync(vm, startDate, vm.AiPhotos.Count, null, GameModeType.PhotoGuess);
+
+            if (error == null && days.Count < vm.AiPhotos.Count)
+                error = "There aren't enough empty days in the next year for these photos.";
+            if (error != null)
+            {
+                vm.Error = error;
+                return View("ImportPhotoGuess", vm);
+            }
+
+            var photos = vm.AiPhotos;
+            var existing = await GetPhotoGuessAsync(divisionId);
+            List<DailyGameAiGenerator.PhotoQuestion?> answers;
+            try
+            {
+                answers = await DailyGameAiGenerator.GeneratePhotoQuestionsAsync(vm.DivisionName,
+                    photos.Select(p => (p.Hint, Draft: PhotoDrafts.Get(PhotoDrafts.Id(p.Link))!))
+                        .Select(p => new DailyGameAiGenerator.Photo(p.Draft.Bytes, p.Draft.ContentType, p.Hint)).ToList(),
+                    existing.Take(6).Select(p => new DailyGameAiGenerator.Example(
+                        p.Question, p.RealAnswer, p.Answer1, p.Answer2, p.Answer3, p.FunFact)).ToList(),
+                    existing.Select(p => p.FunFact).ToList(), cancel);
+            }
+            catch (DailyGameAiGenerator.GenerateException e)
+            {
+                vm.Error = e.Message;
+                return View("ImportPhotoGuess", vm);
+            }
+
+            vm.Rows = photos.Select((p, i) =>
+            {
+                var q = answers[i]?.Question;
+                return new PhotoGuessImportRow
+                {
+                    Row = i + 1,
+                    Date = days[i].ToString("yyyy-MM-dd"),
+                    Question = q?.Text ?? "",
+                    RealAnswer = q?.Correct ?? "",
+                    Answer1 = q?.Wrong1 ?? "",
+                    Answer2 = q?.Wrong2 ?? "",
+                    Answer3 = q?.Wrong3 ?? "",
+                    FunFact = q?.FunFact ?? "",
+                    ImageLink = p.Link,
+                    PhotoCredit = vm.AiCredit ?? "",
+                    AiReason = NullIfEmpty(answers[i]?.Reason ?? ""),
+                };
+            }).ToList();
+            vm.AiPhotos = new();
+
+            await CheckPhotoGuessRowsAsync(divisionId, vm.Rows);
+            foreach (var r in vm.Ready.Where(r => GivesAwayAnswer(r.Question, r.RealAnswer)))
+                AddNote(r, "The question gives away the answer.");
+            AddRepeatNotes(vm.Ready, existing);
+            return View("ImportPhotoGuess", vm);
+        }
+
+        // An uploaded photo that isn't imported yet, for the panel and the preview
+        [HttpGet]
+        [ResponseCache(Duration = 3600, Location = ResponseCacheLocation.Client)]
+        public IActionResult DraftPhoto(Guid id) =>
+            PhotoDrafts.Get(id) is { } draft ? File(draft.Bytes, draft.ContentType) : NotFound();
+
+        // Fills photos from the panel's form; returns what is wrong with it, or null
+        private static async Task<string?> ReadAiPhotosAsync(List<PhotoGuessAiPhoto> photos, List<IFormFile> files,
+            List<string?> keys, List<string?> hints, CancellationToken cancel)
+        {
+            string? error = null;
+            var nextFile = 0;
+            for (var i = 0; i < Math.Min(keys.Count, DailyGameAiGenerator.MaxQuestions); i++)
+            {
+                var link = keys[i];
+                if (string.IsNullOrEmpty(link))
+                {
+                    if (nextFile >= files.Count) break;
+                    var file = files[nextFile++];
+                    if (file.Length > MaxImportImageBytes)
+                    {
+                        error ??= $"A photo is over {MaxImportImageBytes / 1_000_000} MB. Use a smaller copy.";
+                        continue;
+                    }
+
+                    using var ms = new MemoryStream();
+                    await file.CopyToAsync(ms, cancel);
+                    var bytes = ms.ToArray();
+                    var extension = ImportImageClient.SniffExtension(bytes);
+                    if (extension == null)
+                    {
+                        error ??= "One of the files isn't a JPEG, PNG, WebP or GIF image.";
+                        continue;
+                    }
+                    link = PhotoDrafts.Add(bytes, extension);
+                }
+                else if (PhotoDrafts.Get(PhotoDrafts.Id(link)) == null)
+                {
+                    error ??= PhotoDrafts.Expired;
+                    continue;
+                }
+
+                var hint = (hints.ElementAtOrDefault(i) ?? "").Trim();
+                photos.Add(new PhotoGuessAiPhoto(link, hint.Length > 200 ? hint[..200] : hint));
+            }
+            return error ?? (photos.Count == 0 ? "Add at least one photo first." : null);
+        }
+
+        // Whether the question has the answer's last word in it (a driver's last name)
+        private static bool GivesAwayAnswer(string question, string answer)
+        {
+            var words = RepeatCheck.Key(answer).Split(' ').Where(w => w is not ("jr" or "sr" or "ii" or "iii" or "")).ToList();
+            return words.Count > 0 && $" {RepeatCheck.Key(question)} ".Contains($" {words[^1]} ");
         }
 
         [HttpPost]
@@ -873,7 +1046,11 @@ namespace RevUpIQ.Admin.Controllers
             await Parallel.ForEachAsync(vm.Ready.Where(r => r.ImageLink.Length > 0), ImportLookups,
                 async (r, _) =>
                 {
-                    var (bytes, extension, error) = await ImportImageClient.DownloadAsync(r.ImageLink, MaxImportImageBytes);
+                    var (bytes, extension, error) = PhotoDrafts.Id(r.ImageLink) is { } draftId
+                        ? PhotoDrafts.Get(draftId) is { } draft
+                            ? (draft.Bytes, draft.Extension, null)
+                            : (null, null, PhotoDrafts.Expired)
+                        : await ImportImageClient.DownloadAsync(r.ImageLink, MaxImportImageBytes);
                     if (bytes == null)
                     {
                         r.Status = "Error";
@@ -953,7 +1130,8 @@ namespace RevUpIQ.Admin.Controllers
                 r.PhotoCredit = credit ?? "";
 
                 var error = QuestionError(r.Question, r.RealAnswer, r.Answer1, r.Answer2, r.Answer3);
-                if (error == null && r.ImageLink.Length > 0 && ImportImageClient.DownloadUrl(r.ImageLink) == null)
+                if (error == null && r.ImageLink.Length > 0 && PhotoDrafts.Id(r.ImageLink) == null
+                    && ImportImageClient.DownloadUrl(r.ImageLink) == null)
                     error = "The image_url must be a Google Drive link or a direct link to an image (https://…).";
                 if (error == null && !creditOk)
                     error = $"The photo credit is {r.PhotoCredit.Length} characters; the limit is {MaxPhotoCreditLength}.";
@@ -996,6 +1174,7 @@ namespace RevUpIQ.Admin.Controllers
                     await CheckRaceWordRowsAsync(divisionId, vm.Rows);
 
                     await AddDictionaryNotesAsync(vm.Ready);
+                    AddRepeatNotes(vm.Ready, await GetRaceWordsAsync(divisionId));
                 }
             }
 
@@ -1035,11 +1214,7 @@ namespace RevUpIQ.Admin.Controllers
             }
 
             // The division's words, newest first: all of them to avoid repeats, a few as style examples
-            var existing = (await _supabase.From<RaceWordDailyDto>()
-                    .Filter("division_id", Operator.Equals, divisionId)
-                    .Order("game_date", Ordering.Descending)
-                    .Limit(1000)
-                    .Get()).Models;
+            var existing = await GetRaceWordsAsync(divisionId);
             var examples = existing.Take(6)
                 .Select(w => new DailyGameAiGenerator.Word(w.TargetWord, w.Category ?? "", w.FunFact ?? ""))
                 .ToList();
@@ -1049,7 +1224,7 @@ namespace RevUpIQ.Admin.Controllers
             try
             {
                 words = await DailyGameAiGenerator.GenerateRaceWordsAsync(vm.DivisionName, vm.AiTopic, days.Count,
-                    examples, used.ToList(), cancel);
+                    examples, used.ToList(), existing.Select(w => w.FunFact).ToList(), cancel);
             }
             catch (DailyGameAiGenerator.GenerateException e)
             {
@@ -1086,7 +1261,29 @@ namespace RevUpIQ.Admin.Controllers
             }
 
             await AddDictionaryNotesAsync(vm.Ready);
+            AddRepeatNotes(vm.Ready, existing);
             return View("ImportRaceWord", vm);
+        }
+
+        // The division's words, newest first
+        private async Task<List<RaceWordDailyDto>> GetRaceWordsAsync(int divisionId) =>
+            (await _supabase.From<RaceWordDailyDto>()
+                .Filter("division_id", Operator.Equals, divisionId)
+                .Order("game_date", Ordering.Descending)
+                .Limit(1000)
+                .Get()).Models;
+
+        // Adds a warning, after any dictionary note, to ready rows whose word or fun fact the
+        // division already has, or a row above
+        private static void AddRepeatNotes(List<RaceWordImportRow> rows, List<RaceWordDailyDto> existing)
+        {
+            var words = existing.Select(w => w.TargetWord.Trim().ToUpperInvariant()).ToHashSet();
+            foreach (var r in rows)
+                if (!words.Add(r.Word.Trim().ToUpperInvariant()))
+                    AddNote(r, "This word is already used in this division.");
+
+            AddRepeatNotes(rows, r => new RepeatCheck.Item(ImportDate(r), null, null, r.FunFact),
+                existing.Select(w => new RepeatCheck.Item(w.GameDate, null, null, w.FunFact)));
         }
 
         [HttpPost]

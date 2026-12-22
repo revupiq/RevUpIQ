@@ -349,6 +349,10 @@
     font-weight: 600;
 }
 
+.ai-field-full {
+    grid-column: 1 / -1;
+}
+
 .ai-optional {
     margin-left: 4px;
     color: var(--light-blue);
@@ -610,4 +614,132 @@
     .ai-game {
         width: 100%;
     }
+}
+
+/* Photo Guess: uploading the photos */
+.photo-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+}
+
+.ai-field .photo-drop {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 34px 16px;
+    border: 2px dashed rgba(77, 148, 255, 0.45);
+    border-radius: 14px;
+    background: rgba(77, 148, 255, 0.05);
+    color: var(--light-blue);
+    text-align: center;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.ai-field .photo-drop.compact {
+    padding: 16px;
+}
+
+.photo-drop.compact svg {
+    width: 24px;
+    height: 24px;
+}
+
+.photo-drop:hover,
+.photo-drop.over,
+.photo-drop:focus-within {
+    border-color: #4d94ff;
+    background: rgba(77, 148, 255, 0.14);
+}
+
+.photo-drop > * {
+    pointer-events: none;
+}
+
+.photo-drop input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+
+.photo-drop .ai-field-hint {
+    font-weight: 400;
+}
+
+.photo-drop-title {
+    color: #fff;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.photo-drop-title u {
+    color: #6aa8ff;
+}
+
+.photo-message {
+    margin: 0;
+    color: #f5b041;
+    font-size: 14px;
+}
+
+.photo-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 14px;
+}
+
+.photo-cards:empty {
+    display: none;
+}
+
+.photo-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid rgba(77, 148, 255, 0.3);
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.25);
+}
+
+.photo-card img {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    object-fit: cover;
+}
+
+.photo-card.loading img {
+    visibility: hidden;
+}
+
+.ai-form .photo-card .admin-input {
+    height: 40px;
+    padding: 0 10px;
+    font-size: 14px;
+}
+
+.photo-remove {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 1;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.7);
+    color: #fff;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.photo-remove:hover {
+    background: #d64545;
 }
